@@ -19,9 +19,28 @@ import type { AppItem, GamePhase, QuestionResult } from "./types";
 
 const PAGES_COUNT = 5;
 const APPS_PER_PAGE = 20;
-const QUESTIONS_PER_SET = 3;
 const PENALTY_MS = 1500;
-const BEST_TIME_STORAGE_KEY = "app-icon-speed-tap-best-ms";
+
+type StageCount = 3 | 5 | 10;
+
+const STAGE_OPTIONS: { count: StageCount; label: string; desc: string }[] = [
+  { count: 3, label: "サクッと", desc: "3ステージ" },
+  { count: 5, label: "ふつう", desc: "5ステージ" },
+  { count: 10, label: "やり込み", desc: "10ステージ" },
+];
+
+function getBestStorageKey(stageCount: StageCount): string {
+  return `app-icon-speed-tap-best-ms-${stageCount}`;
+}
+
+function loadBestTime(stageCount: StageCount): number | null {
+  try {
+    const saved = localStorage.getItem(getBestStorageKey(stageCount));
+    return saved ? Number(saved) : null;
+  } catch {
+    return null;
+  }
+}
 
 function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
@@ -32,15 +51,25 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
-function pickTargets(pages: AppItem[][], excludeIds: Set<string> = new Set()): { app: AppItem; pageIndex: number }[] {
-  // なるべく異なるページから3問選出する
-  const pageIndices = shuffleArray([0, 1, 2, 3, 4]).slice(0, QUESTIONS_PER_SET);
+function pickTargets(
+  pages: AppItem[][],
+  stageCount: StageCount,
+  excludeIds: Set<string> = new Set(),
+): { app: AppItem; pageIndex: number }[] {
+  // 全5ページから均等かつランダムな順番で出題する
+  const pageSlots: number[] = [];
+  const rounds = Math.ceil(stageCount / PAGES_COUNT);
+  for (let r = 0; r < rounds; r++) {
+    pageSlots.push(...shuffleArray([0, 1, 2, 3, 4]));
+  }
+  const selectedPageIndices = pageSlots.slice(0, stageCount);
+
   const picked: { app: AppItem; pageIndex: number }[] = [];
   const usedIds = new Set(excludeIds);
 
-  for (const pIdx of pageIndices) {
+  for (const pIdx of selectedPageIndices) {
     const candidates = pages[pIdx].filter((a) => !usedIds.has(a.id));
-    const pool = candidates.length > 0 ? candidates : pages[pIdx];
+    const pool = candidates.length > 0 ? candidates : pages[pIdx].filter((a) => !picked.some((p) => p.app.id === a.id));
     const chosen = pool[Math.floor(Math.random() * pool.length)];
     usedIds.add(chosen.id);
     picked.push({ app: chosen, pageIndex: pIdx });
@@ -52,14 +81,15 @@ function formatSec(ms: number): string {
   return `${(ms / 1000).toFixed(2)}秒`;
 }
 
-function getRank(totalMs: number): { rank: string; label: string; color: string } {
-  if (totalMs < 10000) {
+function getRank(totalMs: number, stageCount: StageCount): { rank: string; label: string; color: string } {
+  const avgMs = totalMs / stageCount;
+  if (avgMs < 3500) {
     return { rank: "S", label: "ホーム画面の支配者", color: "text-amber-300" };
   }
-  if (totalMs < 18000) {
+  if (avgMs < 6000) {
     return { rank: "A", label: "爆速スワイパー", color: "text-sky-300" };
   }
-  if (totalMs < 28000) {
+  if (avgMs < 9500) {
     return { rank: "B", label: "まずまずの記憶力", color: "text-emerald-300" };
   }
   return { rank: "C", label: "アプリ入れすぎ人間", color: "text-rose-300" };
@@ -67,6 +97,7 @@ function getRank(totalMs: number): { rank: string; label: string; color: string 
 
 export default function App() {
   const [phase, setPhase] = useState<GamePhase>("title");
+  const [stageCount, setStageCount] = useState<StageCount>(3);
   const [pages, setPages] = useState<AppItem[][]>([]);
   const [targets, setTargets] = useState<{ app: AppItem; pageIndex: number }[]>([]);
   const [questionIndex, setQuestionIndex] = useState(0);
@@ -80,14 +111,11 @@ export default function App() {
   const [shakeTrigger, setShakeTrigger] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "hit" | "miss"; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [bestTimeMs, setBestTimeMs] = useState<number | null>(() => {
-    try {
-      const saved = localStorage.getItem(BEST_TIME_STORAGE_KEY);
-      return saved ? Number(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [bestTimes, setBestTimes] = useState<Record<StageCount, number | null>>(() => ({
+    3: loadBestTime(3),
+    5: loadBestTime(5),
+    10: loadBestTime(10),
+  }));
   const [isNewBest, setIsNewBest] = useState(false);
 
   const setStartAtRef = useRef<number>(0);
@@ -95,6 +123,7 @@ export default function App() {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
   const currentTarget = targets[questionIndex];
+  const currentBestTimeMs = bestTimes[stageCount];
 
   const scrollToPage = useCallback((pageIdx: number, smooth = true) => {
     const clamped = Math.max(0, Math.min(PAGES_COUNT - 1, pageIdx));
@@ -108,38 +137,42 @@ export default function App() {
     }
   }, []);
 
-  const startNewSet = useCallback((keepLayout = false) => {
-    let nextPages = pages;
-    if (!keepLayout || pages.length === 0) {
-      const shuffled = shuffleArray(APPS_CATALOG);
-      nextPages = Array.from({ length: PAGES_COUNT }, (_, i) =>
-        shuffled.slice(i * APPS_PER_PAGE, (i + 1) * APPS_PER_PAGE),
-      );
-      setPages(nextPages);
-    }
+  const startNewSet = useCallback(
+    (keepLayout = false, overrideStageCount?: StageCount) => {
+      const activeStageCount = overrideStageCount ?? stageCount;
+      let nextPages = pages;
+      if (!keepLayout || pages.length === 0) {
+        const shuffled = shuffleArray(APPS_CATALOG);
+        nextPages = Array.from({ length: PAGES_COUNT }, (_, i) =>
+          shuffled.slice(i * APPS_PER_PAGE, (i + 1) * APPS_PER_PAGE),
+        );
+        setPages(nextPages);
+      }
 
-    const prevIds = new Set(targets.map((t) => t.app.id));
-    const nextTargets = pickTargets(nextPages, keepLayout ? prevIds : new Set());
+      const prevIds = new Set(targets.map((t) => t.app.id));
+      const nextTargets = pickTargets(nextPages, activeStageCount, keepLayout ? prevIds : new Set());
 
-    setTargets(nextTargets);
-    setQuestionIndex(0);
-    setResults([]);
-    setPenaltyMs(0);
-    setElapsedMs(0);
-    setQuestionMistakes(0);
-    setFeedback(null);
-    setCopied(false);
-    setIsNewBest(false);
-    setPhase("playing");
+      setTargets(nextTargets);
+      setQuestionIndex(0);
+      setResults([]);
+      setPenaltyMs(0);
+      setElapsedMs(0);
+      setQuestionMistakes(0);
+      setFeedback(null);
+      setCopied(false);
+      setIsNewBest(false);
+      setPhase("playing");
 
-    const now = performance.now();
-    setStartAtRef.current = now;
-    questionStartAtRef.current = now;
+      const now = performance.now();
+      setStartAtRef.current = now;
+      questionStartAtRef.current = now;
 
-    requestAnimationFrame(() => {
-      scrollToPage(0, false);
-    });
-  }, [pages, scrollToPage, targets]);
+      requestAnimationFrame(() => {
+        scrollToPage(0, false);
+      });
+    },
+    [pages, scrollToPage, stageCount, targets],
+  );
 
   // 経過タイマー更新
   useEffect(() => {
@@ -196,17 +229,18 @@ export default function App() {
       ];
       setResults(nextResults);
 
-      if (questionIndex + 1 >= QUESTIONS_PER_SET) {
+      if (questionIndex + 1 >= targets.length) {
         const finalElapsed = now - setStartAtRef.current;
         const totalWithPenalty = finalElapsed + penaltyMs;
         setElapsedMs(finalElapsed);
         setPhase("result");
 
-        if (bestTimeMs === null || totalWithPenalty < bestTimeMs) {
-          setBestTimeMs(totalWithPenalty);
+        const prevBest = bestTimes[stageCount];
+        if (prevBest === null || totalWithPenalty < prevBest) {
+          setBestTimes((prev) => ({ ...prev, [stageCount]: totalWithPenalty }));
           setIsNewBest(true);
           try {
-            localStorage.setItem(BEST_TIME_STORAGE_KEY, String(Math.round(totalWithPenalty)));
+            localStorage.setItem(getBestStorageKey(stageCount), String(Math.round(totalWithPenalty)));
           } catch {
             // ignore storage errors
           }
@@ -230,13 +264,13 @@ export default function App() {
 
   const totalTimeMs = elapsedMs + penaltyMs;
   const totalMistakes = useMemo(() => results.reduce((sum, r) => sum + r.mistakes, 0), [results]);
-  const rankInfo = useMemo(() => getRank(totalTimeMs), [totalTimeMs]);
+  const rankInfo = useMemo(() => getRank(totalTimeMs, stageCount), [totalTimeMs, stageCount]);
 
   const handleCopyShare = async () => {
     const lines = [
-      `📱 アイコンどこだっけ！？ 結果`,
+      `📱 アイコンどこだっけ！？ [${stageCount}ステージ] 結果`,
       `⏱ 記録: ${formatSec(totalTimeMs)}（ランク ${rankInfo.rank} / お手つき ${totalMistakes}回）`,
-      ...results.map((r, i) => `Q${i + 1}: ${r.app.fullName} (P.${r.pageIndex + 1} / ${formatSec(r.timeMs)})`),
+      ...results.map((r, i) => `Stage ${i + 1}: ${r.app.fullName} (P.${r.pageIndex + 1} / ${formatSec(r.timeMs)})`),
       `https://picos-llc.github.io/Hermes-Agent-Test2/`,
     ];
     try {
@@ -255,16 +289,16 @@ export default function App() {
     const previewApps = APPS_CATALOG.slice(0, 8);
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950">
-        <div className="w-full max-w-md rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl p-6 sm:p-8 space-y-6">
+        <div className="w-full max-w-md rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl p-6 sm:p-7 space-y-5">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30">
               <Smartphone className="w-3.5 h-3.5" />
               早押し＆位置記憶ゲーム
             </span>
-            {bestTimeMs !== null && (
+            {currentBestTimeMs !== null && (
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300">
                 <Trophy className="w-3.5 h-3.5" />
-                Best: {formatSec(bestTimeMs)}
+                Best({stageCount}戦): {formatSec(currentBestTimeMs)}
               </span>
             )}
           </div>
@@ -274,11 +308,11 @@ export default function App() {
               アイコンどこだっけ！？
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed">
-              5ページ・計100個のクセ強アプリアイコンがびっしり並んだスマホ画面から、お題のアプリを3問連続で早押し！
+              5ページ・計100個のクセ強アプリアイコンがびっしり並んだスマホ画面から、お題のアプリを探し出そう！
             </p>
           </div>
 
-          <div className="grid grid-cols-4 gap-3 p-4 rounded-2xl bg-slate-950/70 border border-white/10">
+          <div className="grid grid-cols-4 gap-3 p-3.5 rounded-2xl bg-slate-950/70 border border-white/10">
             {previewApps.map((app) => (
               <div key={app.id} className="flex flex-col items-center gap-1">
                 <AppIconGraphic app={app} size="sm" />
@@ -287,30 +321,61 @@ export default function App() {
             ))}
           </div>
 
-          <ul className="space-y-2 text-xs sm:text-sm text-slate-300 bg-white/5 rounded-2xl p-4 border border-white/10">
+          {/* ステージ数選択 */}
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider text-center">
+              ステージ数を選択
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {STAGE_OPTIONS.map((opt) => {
+                const selected = stageCount === opt.count;
+                const best = bestTimes[opt.count];
+                return (
+                  <button
+                    key={opt.count}
+                    type="button"
+                    onClick={() => setStageCount(opt.count)}
+                    className={`rounded-2xl p-2.5 border text-center transition cursor-pointer ${
+                      selected
+                        ? "bg-sky-500/20 border-sky-400 text-white shadow-md shadow-sky-500/15"
+                        : "bg-slate-950/50 border-white/10 text-slate-300 hover:bg-white/5"
+                    }`}
+                  >
+                    <div className="text-[11px] font-semibold text-sky-300">{opt.label}</div>
+                    <div className="text-sm font-extrabold mt-0.5">{opt.desc}</div>
+                    <div className="text-[10px] text-slate-400 mt-1 tabular-nums">
+                      {best !== null ? `Best ${formatSec(best)}` : "未挑戦"}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <ul className="space-y-2 text-xs text-slate-300 bg-white/5 rounded-2xl p-3.5 border border-white/10">
             <li className="flex items-start gap-2">
               <Zap className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
-                <strong className="text-white">3問1セット・配置固定：</strong>
-                探しながら他のアイコンの場所も覚えておくと2問目以降が爆速に！
+                <strong className="text-white">1セット配置固定：</strong>
+                探しながら他のアイコンの場所も覚えておくと後半ステージが爆速に！
               </span>
             </li>
             <li className="flex items-start gap-2">
               <Sparkles className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
               <span>
                 <strong className="text-white">操作方法：</strong>
-                左右スワイプ（PCは矢印ボタン / キー）で5ページを切り替え。お手つきは{" "}
-                <strong className="text-rose-400">+1.5秒</strong> ペナルティ！
+                左右スワイプ（PCは矢印ボタン / キー）で5ページ移動。お手つきは{" "}
+                <strong className="text-rose-400">+1.5秒</strong>！
               </span>
             </li>
           </ul>
 
           <button
             type="button"
-            onClick={() => startNewSet(false)}
+            onClick={() => startNewSet(false, stageCount)}
             className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-500 hover:from-sky-300 hover:to-indigo-400 active:scale-[0.98] transition font-bold text-slate-950 text-base shadow-lg shadow-sky-500/25 cursor-pointer"
           >
-            ゲームスタート！
+            {stageCount}ステージでスタート！
           </button>
         </div>
       </div>
@@ -330,7 +395,9 @@ export default function App() {
                 🎉 NEW RECORD!
               </span>
             )}
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">3問クリア！</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              {stageCount}ステージクリア！
+            </p>
             <div className="flex items-baseline justify-center gap-3">
               <span className="text-4xl font-black text-white tabular-nums">{formatSec(totalTimeMs)}</span>
               <span className={`text-3xl font-black ${rankInfo.color}`}>ランク {rankInfo.rank}</span>
@@ -341,27 +408,31 @@ export default function App() {
             </p>
           </div>
 
-          <div className="space-y-2.5">
-            <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">今回のお題＆ツッコミ図鑑</h2>
-            {results.map((r, idx) => (
-              <div
-                key={r.app.id}
-                className="flex items-start gap-3 p-3 rounded-2xl bg-slate-950/70 border border-white/10"
-              >
-                <AppIconGraphic app={r.app} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-white truncate">
-                      Q{idx + 1}. {r.app.fullName}
-                    </span>
-                    <span className="text-xs font-semibold text-sky-300 shrink-0 tabular-nums">
-                      P.{r.pageIndex + 1} / {formatSec(r.timeMs)}
-                    </span>
+          <div className="space-y-2">
+            <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+              今回のお題＆ツッコミ図鑑
+            </h2>
+            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              {results.map((r, idx) => (
+                <div
+                  key={`${r.app.id}-${idx}`}
+                  className="flex items-start gap-3 p-3 rounded-2xl bg-slate-950/70 border border-white/10"
+                >
+                  <AppIconGraphic app={r.app} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-white truncate">
+                        {idx + 1}. {r.app.fullName}
+                      </span>
+                      <span className="text-xs font-semibold text-sky-300 shrink-0 tabular-nums">
+                        P.{r.pageIndex + 1} / {formatSec(r.timeMs)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">{r.app.tsukkomi}</p>
                   </div>
-                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">{r.app.tsukkomi}</p>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
           <div className="space-y-2.5 pt-1">
@@ -393,6 +464,14 @@ export default function App() {
                 シャッフルして次へ
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setPhase("title")}
+              className="w-full py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer"
+            >
+              タイトルへ戻る（ステージ数変更）
+            </button>
           </div>
         </div>
       </div>
@@ -414,7 +493,7 @@ export default function App() {
         <div className="px-4 pt-3 pb-2 flex items-center justify-between border-b border-white/10 bg-slate-950/60">
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-500 text-slate-950">
-              Q{questionIndex + 1} / {QUESTIONS_PER_SET}
+              Stage {questionIndex + 1} / {targets.length}
             </span>
             <span className="text-xs font-semibold text-slate-300">
               Page {currentPage + 1}/{PAGES_COUNT}
