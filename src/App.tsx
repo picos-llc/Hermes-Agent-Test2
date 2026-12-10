@@ -17,6 +17,7 @@ import { AppIconGraphic } from "./components/AppIconGraphic";
 import { CollectionView } from "./components/CollectionView";
 import { APPS_CATALOG } from "./data/apps";
 import type { AppCategory, AppItem, GamePhase, PersonaType, QuestionResult } from "./types";
+import { generateResultImageBlob } from "./utils/resultImage";
 
 const APPS_PER_PAGE = 20;
 const PENALTY_MS = 1500;
@@ -208,7 +209,7 @@ export default function App() {
 
   const [shakeTrigger, setShakeTrigger] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "hit" | "miss"; text: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [shareStatus, setShareStatus] = useState<"idle" | "copying" | "copied" | "downloaded">("idle");
   const [bestTimes, setBestTimes] = useState<Record<StageCount, number | null>>(() => ({
     3: loadBestTime(3),
     5: loadBestTime(5),
@@ -268,7 +269,7 @@ export default function App() {
       setElapsedMs(0);
       setQuestionMistakes(0);
       setFeedback(null);
-      setCopied(false);
+      setShareStatus("idle");
       setIsNewBest(false);
       setIsPromptModalOpen(true);
       setPhase("playing");
@@ -399,18 +400,52 @@ export default function App() {
   const rankInfo = useMemo(() => getRank(totalTimeMs, stageCount), [totalTimeMs, stageCount]);
 
   const handleCopyShare = async () => {
-    const lines = [
-      `📱 アイコンどこだっけ！？ [${getPersonaBadge(activePersona)} / ${stageCount}ステージ]`,
-      `⏱ 記録: ${formatSec(totalTimeMs)}（ランク ${rankInfo.rank} / お手つき ${totalMistakes}回）`,
-      ...results.map((r, i) => `Stage ${i + 1}: ${r.app.fullName} (P.${r.pageIndex + 1} / ${formatSec(r.timeMs)})`),
-      `https://picos-llc.github.io/Hermes-Agent-Test2/`,
-    ];
+    if (shareStatus === "copying") return;
+    setShareStatus("copying");
+
+    const buildBlob = () =>
+      generateResultImageBlob({
+        personaBadge: getPersonaBadge(activePersona),
+        stageCount,
+        totalTimeText: formatSec(totalTimeMs),
+        elapsedText: formatSec(elapsedMs),
+        penaltyText: formatSec(penaltyMs),
+        mistakes: totalMistakes,
+        rank: rankInfo.rank,
+        rankLabel: rankInfo.label,
+        results,
+      });
+
     try {
-      await navigator.clipboard.writeText(lines.join("\n"));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        // Safari のユーザージェスチャー制限対策として Promise<Blob> を直接渡す
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "image/png": buildBlob(),
+          }),
+        ]);
+        setShareStatus("copied");
+        setTimeout(() => setShareStatus("idle"), 2200);
+        return;
+      }
     } catch {
-      // ignore clipboard errors
+      // Clipboard API 非対応・拒否時は画像ダウンロードへフォールバック
+    }
+
+    try {
+      const blob = await buildBlob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `app-icon-result-${stageCount}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setShareStatus("downloaded");
+      setTimeout(() => setShareStatus("idle"), 2200);
+    } catch {
+      setShareStatus("idle");
     }
   };
 
@@ -609,42 +644,48 @@ export default function App() {
             </p>
           </div>
 
-          <div className="space-y-2">
-            <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-              今回のお題＆ツッコミ図鑑
-            </h2>
-            <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-              {results.map((r, idx) => (
-                <div
-                  key={`${r.app.id}-${idx}`}
-                  className="flex items-start gap-3 p-3 rounded-2xl bg-slate-950/70 border border-white/10"
-                >
-                  <AppIconGraphic app={r.app} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-white truncate">
-                        {idx + 1}. {r.app.fullName}
-                      </span>
-                      <span className="text-xs font-semibold text-sky-300 shrink-0 tabular-nums">
-                        P.{r.pageIndex + 1} / {formatSec(r.timeMs)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">{r.app.tsukkomi}</p>
+          <div className="space-y-2.5">
+            {results.map((r, idx) => (
+              <div
+                key={`${r.app.id}-${idx}`}
+                className="flex items-start gap-3 p-3 rounded-2xl bg-slate-950/70 border border-white/10"
+              >
+                <AppIconGraphic app={r.app} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-white truncate">
+                      {idx + 1}. {r.app.fullName}
+                    </span>
+                    <span className="text-xs font-semibold text-sky-300 shrink-0 tabular-nums">
+                      P.{r.pageIndex + 1} / {formatSec(r.timeMs)}
+                    </span>
                   </div>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">{r.app.tsukkomi}</p>
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
           </div>
 
           <div className="space-y-2.5 pt-1">
             <button
               type="button"
               onClick={handleCopyShare}
-              className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-sm font-semibold text-white flex items-center justify-center gap-2 transition cursor-pointer"
+              disabled={shareStatus === "copying"}
+              className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-sm font-semibold text-white flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
             >
-              {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Share2 className="w-4 h-4" />}
-              {copied ? "結果をコピーしました！" : "結果をコピーしてシェア"}
-              {!copied && <Copy className="w-3.5 h-3.5 text-slate-400" />}
+              {shareStatus === "copied" || shareStatus === "downloaded" ? (
+                <Check className="w-4 h-4 text-emerald-400" />
+              ) : (
+                <Share2 className="w-4 h-4" />
+              )}
+              {shareStatus === "copying"
+                ? "画像を生成中..."
+                : shareStatus === "copied"
+                  ? "結果画像をコピーしました！"
+                  : shareStatus === "downloaded"
+                    ? "結果画像を保存しました！"
+                    : "結果を画像でコピー"}
+              {shareStatus === "idle" && <Copy className="w-3.5 h-3.5 text-slate-400" />}
             </button>
 
             <div className="grid grid-cols-2 gap-2.5">

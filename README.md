@@ -46,6 +46,8 @@
 │   ├── index.css                 # Tailwind CSS エントリ・シェイクアニメーション
 │   ├── main.tsx
 │   ├── types.ts
+│   ├── utils/
+│   │   └── resultImage.ts        # リザルト＋お題カードPNG画像生成
 │   └── vite-env.d.ts
 ├── .gitignore
 ├── CONTRIBUTING.md               # 開発ワークフロー・環境制約・運用ガイド
