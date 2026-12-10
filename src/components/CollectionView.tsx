@@ -1,13 +1,22 @@
 import { useMemo, useState } from "react";
 import { ArrowLeft, BookOpen, Lock, Sparkles, X } from "lucide-react";
 import { APPS_CATALOG } from "../data/apps";
-import type { AppCategory, AppItem } from "../types";
+import type { AppCategory, AppItem, PersonaType } from "../types";
 import { AppIconGraphic } from "./AppIconGraphic";
 
 interface Props {
   collection: Record<string, number>;
   onBack: () => void;
 }
+
+const PERSONA_LABELS: { id: "all" | PersonaType; label: string }[] = [
+  { id: "all", label: "全員" },
+  { id: "gal", label: "💅 ギャル" },
+  { id: "engineer", label: "💻 エンジニア" },
+  { id: "comedian", label: "🎤 芸人" },
+  { id: "senior", label: "🍵 高齢者" },
+  { id: "general", label: "📱 定番" },
+];
 
 const CATEGORY_LABELS: { id: "all" | AppCategory; label: string }[] = [
   { id: "all", label: "すべて" },
@@ -24,6 +33,7 @@ const CATEGORY_LABELS: { id: "all" | AppCategory; label: string }[] = [
 ];
 
 export function CollectionView({ collection, onBack }: Props) {
+  const [selectedPersona, setSelectedPersona] = useState<"all" | PersonaType>("all");
   const [selectedCategory, setSelectedCategory] = useState<"all" | AppCategory>("all");
   const [onlyUnlocked, setOnlyUnlocked] = useState(false);
   const [detailApp, setDetailApp] = useState<AppItem | null>(null);
@@ -35,15 +45,21 @@ export function CollectionView({ collection, onBack }: Props) {
 
   const filteredApps = useMemo(() => {
     return APPS_CATALOG.filter((app) => {
+      const appPersona = app.persona ?? "general";
+      if (selectedPersona !== "all" && appPersona !== selectedPersona) return false;
       if (selectedCategory !== "all" && app.category !== selectedCategory) return false;
       if (onlyUnlocked && !(collection[app.id] > 0)) return false;
       return true;
     });
-  }, [collection, onlyUnlocked, selectedCategory]);
+  }, [collection, onlyUnlocked, selectedCategory, selectedPersona]);
 
   const progressPct = Math.round((unlockedCount / APPS_CATALOG.length) * 100);
   const categoryLabelMap = useMemo(
     () => Object.fromEntries(CATEGORY_LABELS.map((c) => [c.id, c.label])),
+    [],
+  );
+  const personaLabelMap = useMemo(
+    () => Object.fromEntries(PERSONA_LABELS.map((p) => [p.id, p.label])),
     [],
   );
 
@@ -82,6 +98,26 @@ export function CollectionView({ collection, onBack }: Props) {
                 style={{ width: `${progressPct}%` }}
               />
             </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {PERSONA_LABELS.map((p) => {
+              const active = selectedPersona === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelectedPersona(p.id)}
+                  className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                    active
+                      ? "bg-amber-400 text-slate-950"
+                      : "bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -185,9 +221,14 @@ export function CollectionView({ collection, onBack }: Props) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-400/30">
-                {categoryLabelMap[detailApp.category] ?? detailApp.category}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                  {personaLabelMap[detailApp.persona ?? "general"] ?? "📱 定番"}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                  {categoryLabelMap[detailApp.category] ?? detailApp.category}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setDetailApp(null)}

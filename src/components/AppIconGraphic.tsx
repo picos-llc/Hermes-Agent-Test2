@@ -270,6 +270,56 @@ function renderMotif(motif: IconMotif) {
           <circle cx="44" cy="14" r="3" fill="#ef4444" />
         </g>
       );
+    case "mic":
+      return (
+        <g>
+          <rect x="24" y="12" width="16" height="24" rx="8" fill="#ffffff" />
+          <line x1="24" y1="22" x2="40" y2="22" stroke="#94a3b8" strokeWidth="2" />
+          <path d="M18 30c0 8 6 13 14 13s14-5 14-13" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
+          <line x1="32" y1="43" x2="32" y2="52" stroke="#ffffff" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="23" y1="52" x2="41" y2="52" stroke="#ffffff" strokeWidth="3.5" strokeLinecap="round" />
+        </g>
+      );
+    case "terminal":
+      return (
+        <g>
+          <rect x="11" y="15" width="42" height="34" rx="6" fill="#0f172a" stroke="#ffffff" strokeWidth="2.5" />
+          <polyline points="19,26 26,31 19,36" fill="none" stroke="#4ade80" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          <line x1="30" y1="36" x2="43" y2="36" stroke="#4ade80" strokeWidth="3" strokeLinecap="round" />
+        </g>
+      );
+    case "bug":
+      return (
+        <g>
+          <ellipse cx="32" cy="36" rx="13" ry="15" fill="#ffffff" />
+          <circle cx="32" cy="20" r="7" fill="#1e293b" />
+          <path d="M19 29l-6-4M18 37h-7M19 45l-6 4M45 29l6-4M46 37h7M45 45l6 4" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" />
+          <line x1="32" y1="26" x2="32" y2="50" stroke="#94a3b8" strokeWidth="2" />
+        </g>
+      );
+    case "lipstick":
+      return (
+        <g>
+          <rect x="24" y="32" width="16" height="20" rx="3" fill="#e2e8f0" />
+          <rect x="25" y="25" width="14" height="8" rx="1.5" fill="#fbbf24" />
+          <path d="M26 25V16c0-3 12-6 12-2v11H26z" fill="#fb7185" />
+        </g>
+      );
+    case "teacup":
+      return (
+        <g>
+          <path d="M16 26h26v14c0 8-5 12-13 12s-13-4-13-12V26z" fill="#ffffff" />
+          <path d="M42 29h4a4 4 0 0 1 0 8h-4" fill="none" stroke="#ffffff" strokeWidth="3" />
+          <path d="M23 19c-2 2 2 4 0 6M30 16c-2 2 2 4 0 6M37 19c-2 2 2 4 0 6" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      );
+    case "pill":
+      return (
+        <g transform="rotate(-35 32 32)">
+          <rect x="14" y="23" width="36" height="18" rx="9" fill="#ffffff" />
+          <path d="M32 23h9a9 9 0 0 1 0 18h-9V23z" fill="#f43f5e" />
+        </g>
+      );
   }
 }
 
