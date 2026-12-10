@@ -17,12 +17,38 @@ import {
 import { AppIconGraphic } from "./components/AppIconGraphic";
 import { CollectionView } from "./components/CollectionView";
 import { APPS_CATALOG } from "./data/apps";
-import type { AppItem, GamePhase, QuestionResult } from "./types";
+import type { AppCategory, AppItem, GamePhase, PersonaType, QuestionResult } from "./types";
 
 const PAGES_COUNT = 5;
 const APPS_PER_PAGE = 20;
+const TOTAL_HOME_APPS = PAGES_COUNT * APPS_PER_PAGE;
 const PENALTY_MS = 1500;
 const COLLECTION_STORAGE_KEY = "app-icon-speed-tap-collection";
+
+type PersonaSelection = "random" | PersonaType;
+
+const PERSONA_OPTIONS: { id: PersonaSelection; label: string; badge: string }[] = [
+  { id: "random", label: "おまかせ", badge: "🎲 誰のスマホ？" },
+  { id: "gal", label: "ギャル", badge: "💅 ギャルのスマホ" },
+  { id: "engineer", label: "エンジニア", badge: "💻 エンジニアのスマホ" },
+  { id: "comedian", label: "お笑い芸人", badge: "🎤 芸人のスマホ" },
+  { id: "senior", label: "高齢者", badge: "🍵 高齢者のスマホ" },
+  { id: "general", label: "ごちゃ混ぜ", badge: "📱 オールジャンル" },
+];
+
+const PERSONA_PREFERRED_CATEGORIES: Record<PersonaType, AppCategory[]> = {
+  gal: ["sns", "camera", "shopping", "food"],
+  engineer: ["work", "utility", "game", "finance"],
+  comedian: ["sns", "work", "game", "food"],
+  senior: ["health", "utility", "camera", "shopping"],
+  general: [],
+};
+
+const RANDOM_PERSONA_POOL: PersonaType[] = ["gal", "engineer", "comedian", "senior", "general"];
+
+function getPersonaBadge(persona: PersonaType): string {
+  return PERSONA_OPTIONS.find((p) => p.id === persona)?.badge ?? "📱 スマホ";
+}
 
 function loadCollection(): Record<string, number> {
   try {
@@ -61,6 +87,36 @@ function shuffleArray<T>(items: T[]): T[] {
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
+}
+
+function buildHomePages(persona: PersonaType): AppItem[][] {
+  let selectedPool: AppItem[];
+
+  if (persona === "general") {
+    selectedPool = shuffleArray(APPS_CATALOG).slice(0, TOTAL_HOME_APPS);
+  } else {
+    // 1. 該当ペルソナ専用アプリ(20個)をすべて採用
+    const personaApps = APPS_CATALOG.filter((a) => a.persona === persona);
+    // 2. 相性の良いカテゴリの一般アプリを優先して偏りを作る
+    const preferredCats = new Set(PERSONA_PREFERRED_CATEGORIES[persona]);
+    const preferredGeneral = shuffleArray(
+      APPS_CATALOG.filter((a) => (a.persona ?? "general") === "general" && preferredCats.has(a.category)),
+    );
+    const others = shuffleArray(
+      APPS_CATALOG.filter((a) => a.persona !== persona && !preferredCats.has(a.category)),
+    );
+
+    const combined = [
+      ...personaApps,
+      ...preferredGeneral.slice(0, 45),
+      ...others,
+    ];
+    selectedPool = shuffleArray(combined.slice(0, TOTAL_HOME_APPS));
+  }
+
+  return Array.from({ length: PAGES_COUNT }, (_, i) =>
+    selectedPool.slice(i * APPS_PER_PAGE, (i + 1) * APPS_PER_PAGE),
+  );
 }
 
 function pickTargets(
@@ -110,6 +166,8 @@ function getRank(totalMs: number, stageCount: StageCount): { rank: string; label
 export default function App() {
   const [phase, setPhase] = useState<GamePhase>("title");
   const [stageCount, setStageCount] = useState<StageCount>(3);
+  const [selectedPersona, setSelectedPersona] = useState<PersonaSelection>("random");
+  const [activePersona, setActivePersona] = useState<PersonaType>("general");
   const [pages, setPages] = useState<AppItem[][]>([]);
   const [targets, setTargets] = useState<{ app: AppItem; pageIndex: number }[]>([]);
   const [questionIndex, setQuestionIndex] = useState(0);
@@ -156,10 +214,12 @@ export default function App() {
       const activeStageCount = overrideStageCount ?? stageCount;
       let nextPages = pages;
       if (!keepLayout || pages.length === 0) {
-        const shuffled = shuffleArray(APPS_CATALOG);
-        nextPages = Array.from({ length: PAGES_COUNT }, (_, i) =>
-          shuffled.slice(i * APPS_PER_PAGE, (i + 1) * APPS_PER_PAGE),
-        );
+        const resolvedPersona: PersonaType =
+          selectedPersona === "random"
+            ? RANDOM_PERSONA_POOL[Math.floor(Math.random() * RANDOM_PERSONA_POOL.length)]
+            : selectedPersona;
+        setActivePersona(resolvedPersona);
+        nextPages = buildHomePages(resolvedPersona);
         setPages(nextPages);
       }
 
@@ -185,7 +245,7 @@ export default function App() {
         scrollToPage(0, false);
       });
     },
-    [pages, scrollToPage, stageCount, targets],
+    [pages, scrollToPage, selectedPersona, stageCount, targets],
   );
 
   // 経過タイマー更新
@@ -293,7 +353,7 @@ export default function App() {
 
   const handleCopyShare = async () => {
     const lines = [
-      `📱 アイコンどこだっけ！？ [${stageCount}ステージ] 結果`,
+      `📱 アイコンどこだっけ！？ [${getPersonaBadge(activePersona)} / ${stageCount}ステージ]`,
       `⏱ 記録: ${formatSec(totalTimeMs)}（ランク ${rankInfo.rank} / お手つき ${totalMistakes}回）`,
       ...results.map((r, i) => `Stage ${i + 1}: ${r.app.fullName} (P.${r.pageIndex + 1} / ${formatSec(r.timeMs)})`),
       `https://picos-llc.github.io/Hermes-Agent-Test2/`,
@@ -328,10 +388,23 @@ export default function App() {
   // タイトル画面
   // ==========================================
   if (phase === "title") {
-    const previewApps = APPS_CATALOG.slice(0, 8);
+    const previewApps =
+      selectedPersona === "random"
+        ? [
+            APPS_CATALOG.find((a) => a.id === "gal-01"),
+            APPS_CATALOG.find((a) => a.id === "eng-01"),
+            APPS_CATALOG.find((a) => a.id === "cmd-01"),
+            APPS_CATALOG.find((a) => a.id === "snr-01"),
+            APPS_CATALOG.find((a) => a.id === "gal-03"),
+            APPS_CATALOG.find((a) => a.id === "eng-02"),
+            APPS_CATALOG.find((a) => a.id === "cmd-03"),
+            APPS_CATALOG.find((a) => a.id === "snr-05"),
+          ].filter((a): a is AppItem => Boolean(a))
+        : APPS_CATALOG.filter((a) => (a.persona ?? "general") === selectedPersona).slice(0, 8);
+
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950">
-        <div className="w-full max-w-md rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl p-6 sm:p-7 space-y-5">
+        <div className="w-full max-w-md rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30">
               <Smartphone className="w-3.5 h-3.5" />
@@ -345,22 +418,48 @@ export default function App() {
             )}
           </div>
 
-          <div className="space-y-2 text-center">
+          <div className="space-y-1.5 text-center">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
               アイコンどこだっけ！？
             </h1>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              5ページ・計100個のクセ強アプリアイコンがびっしり並んだスマホ画面から、お題のアプリを探し出そう！
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              全{APPS_CATALOG.length}種のクセ強アプリから100個が並ぶスマホ画面で、お題のアイコンを早押し！
             </p>
           </div>
 
-          <div className="grid grid-cols-4 gap-3 p-3.5 rounded-2xl bg-slate-950/70 border border-white/10">
+          <div className="grid grid-cols-4 gap-2.5 p-3 rounded-2xl bg-slate-950/70 border border-white/10">
             {previewApps.map((app) => (
               <div key={app.id} className="flex flex-col items-center gap-1">
                 <AppIconGraphic app={app} size="sm" />
                 <span className="text-[10px] text-slate-300 truncate max-w-full">{app.name}</span>
               </div>
             ))}
+          </div>
+
+          {/* 誰のスマホ？ */}
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider text-center">
+              誰のスマホで遊ぶ？
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {PERSONA_OPTIONS.map((opt) => {
+                const active = selectedPersona === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSelectedPersona(opt.id)}
+                    className={`rounded-xl px-2 py-2 border text-center transition cursor-pointer ${
+                      active
+                        ? "bg-amber-400/20 border-amber-400 text-white shadow-sm"
+                        : "bg-slate-950/50 border-white/10 text-slate-300 hover:bg-white/5"
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold truncate">{opt.badge.split(" ")[0]} {opt.label}</div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* ステージ数選択 */}
@@ -453,7 +552,7 @@ export default function App() {
               </span>
             )}
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              {stageCount}ステージクリア！
+              {getPersonaBadge(activePersona)} / {stageCount}ステージクリア！
             </p>
             <div className="flex items-baseline justify-center gap-3">
               <span className="text-4xl font-black text-white tabular-nums">{formatSec(totalTimeMs)}</span>
@@ -565,8 +664,11 @@ export default function App() {
             <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-500 text-slate-950">
               Stage {questionIndex + 1} / {targets.length}
             </span>
-            <span className="text-xs font-semibold text-slate-300">
-              Page {currentPage + 1}/{PAGES_COUNT}
+            <span className="text-[11px] font-semibold text-amber-300 truncate max-w-[120px]">
+              {getPersonaBadge(activePersona)}
+            </span>
+            <span className="text-xs font-semibold text-slate-400">
+              P.{currentPage + 1}/{PAGES_COUNT}
             </span>
           </div>
 

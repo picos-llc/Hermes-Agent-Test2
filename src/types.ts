@@ -1,3 +1,5 @@
+export type PersonaType = "general" | "gal" | "engineer" | "comedian" | "senior";
+
 export type AppCategory =
   | "sns"
   | "finance"
@@ -40,7 +42,13 @@ export type IconMotif =
   | "train"
   | "bag"
   | "box"
-  | "bomb";
+  | "bomb"
+  | "mic"
+  | "terminal"
+  | "bug"
+  | "lipstick"
+  | "teacup"
+  | "pill";
 
 export type IconMood =
   | "none"
@@ -68,6 +76,7 @@ export interface AppItem {
   name: string;
   fullName: string;
   category: AppCategory;
+  persona?: PersonaType;
   bgClass: string;
   motif: IconMotif;
   mood: IconMood;
