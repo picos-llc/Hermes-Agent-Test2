@@ -307,7 +307,7 @@ export async function generateResultImageBlob(payload: ResultImagePayload): Prom
     ctx.fillStyle = "#ffffff";
     ctx.font = `700 13.5px ${fontFamily}`;
     const titleMaxW = rightEdge - metaW - 8 - textX;
-    let title = `${i + 1}. ${r.app.fullName}`;
+    let title = `${i + 1}. ${r.app.name}`;
     while (ctx.measureText(title).width > titleMaxW && title.length > 2) {
       title = `${title.slice(0, -2)}…`;
     }

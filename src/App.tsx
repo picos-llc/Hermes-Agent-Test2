@@ -654,7 +654,7 @@ export default function App() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-white truncate">
-                      {idx + 1}. {r.app.fullName}
+                      {idx + 1}. {r.app.name}
                     </span>
                     <span className="text-xs font-semibold text-sky-300 shrink-0 tabular-nums">
                       P.{r.pageIndex + 1} / {formatSec(r.timeMs)}
@@ -774,7 +774,7 @@ export default function App() {
           <div className="px-3 py-1.5 bg-slate-950/50 border-b border-white/10 flex items-center gap-2.5 relative shrink-0">
             <AppIconGraphic app={currentTarget.app} size="sm" />
             <span className="text-sm font-extrabold text-white truncate flex-1">
-              {currentTarget.app.fullName}
+              {currentTarget.app.name}
             </span>
             <span className="text-[11px] font-semibold text-slate-400 shrink-0 tabular-nums">
               P.{currentPage + 1}/{pagesCount}
@@ -862,7 +862,7 @@ export default function App() {
               </span>
               <AppIconGraphic app={currentTarget.app} size="lg" />
               <div className="text-lg font-extrabold text-white leading-snug">
-                {currentTarget.app.fullName}
+                {currentTarget.app.name}
               </div>
             </div>
           </div>
