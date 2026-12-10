@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
   BookOpen,
   Check,
   ChevronLeft,
@@ -10,6 +11,7 @@ import {
   Shuffle,
   Smartphone,
   Sparkles,
+  Target,
   Timer,
   Trophy,
   Zap,
@@ -533,7 +535,14 @@ export default function App() {
 
           <ul className="space-y-2 text-xs text-slate-300 bg-white/5 rounded-2xl p-3.5 border border-white/10">
             <li className="flex items-start gap-2">
-              <Zap className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <Target className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                <strong className="text-white">遊び方：</strong>
+                画面上部の <strong className="text-amber-300">「探すお題」</strong> を見て、下のホーム画面から同じアイコンを探してタップ！
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Zap className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <span>
                 <strong className="text-white">1セット配置固定：</strong>
                 探しながら他のアイコンの場所も覚えておくと後半ステージが爆速に！
@@ -723,25 +732,28 @@ export default function App() {
 
         {/* お題ターゲットカード */}
         {currentTarget && (
-          <div className="px-3 py-2.5 bg-gradient-to-r from-sky-500/15 via-indigo-500/15 to-purple-500/15 border-b border-white/10 relative">
-            <div className="flex items-center gap-3">
+          <div className="px-3 pt-2 pb-2 bg-slate-950/90 border-b border-white/15 relative space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-300 tracking-wide">
+                <Target className="w-3.5 h-3.5 text-amber-400" />
+                お題：このアイコンを下から探してタップ！
+              </span>
+              <ArrowDown className="w-3.5 h-3.5 text-amber-400 animate-bounce" />
+            </div>
+
+            <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-gradient-to-r from-amber-500/20 via-sky-500/15 to-indigo-500/20 border-2 border-amber-400/75 shadow-lg shadow-amber-500/10">
               <AppIconGraphic app={currentTarget.app} size="md" />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300">
-                    探せ！
-                  </span>
-                  <span className="text-sm sm:text-base font-extrabold text-white truncate">
-                    {currentTarget.app.fullName}
-                  </span>
+                <div className="text-sm sm:text-base font-extrabold text-white truncate">
+                  {currentTarget.app.fullName}
                 </div>
-                <p className="text-[11px] text-slate-300 line-clamp-1 mt-0.5">{currentTarget.app.tsukkomi}</p>
+                <p className="text-[11px] text-slate-200 line-clamp-1 mt-0.5">{currentTarget.app.tsukkomi}</p>
               </div>
             </div>
 
             {feedback && (
               <div
-                className={`absolute inset-x-3 bottom-1.5 py-1 px-3 rounded-lg text-center text-xs font-extrabold shadow-lg ${
+                className={`absolute inset-x-3 bottom-2 py-1.5 px-3 rounded-xl text-center text-xs font-extrabold shadow-lg ${
                   feedback.type === "hit"
                     ? "bg-emerald-500 text-slate-950"
                     : "bg-rose-500 text-white"
@@ -752,6 +764,12 @@ export default function App() {
             )}
           </div>
         )}
+
+        {/* ホーム画面エリア案内 */}
+        <div className="px-3 py-1 bg-slate-950/50 border-b border-white/5 flex items-center justify-between text-[10px] text-slate-400 font-medium">
+          <span>👇 同じアイコンをタップ（左右スワイプでページ移動）</span>
+          <span>{currentPage + 1} / {pagesCount}P</span>
+        </div>
 
         {/* 5ページ横スワイプ ホーム画面 */}
         <div
