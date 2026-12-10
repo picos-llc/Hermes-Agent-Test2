@@ -91,22 +91,34 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
-function buildHomePages(persona: PersonaType, pagesCount: number): AppItem[][] {
+function prioritizeUncollected(items: AppItem[], collection: Record<string, number>): AppItem[] {
+  const uncollected = shuffleArray(items.filter((a) => !(collection[a.id] > 0)));
+  const collected = shuffleArray(items.filter((a) => (collection[a.id] ?? 0) > 0));
+  return [...uncollected, ...collected];
+}
+
+function buildHomePages(
+  persona: PersonaType,
+  pagesCount: number,
+  collection: Record<string, number>,
+): AppItem[][] {
   const totalHomeApps = pagesCount * APPS_PER_PAGE;
   let selectedPool: AppItem[];
 
   if (persona === "general") {
-    selectedPool = shuffleArray(APPS_CATALOG).slice(0, totalHomeApps);
+    selectedPool = shuffleArray(prioritizeUncollected(APPS_CATALOG, collection).slice(0, totalHomeApps));
   } else {
     // 1. 該当ペルソナ専用アプリ(20個)をすべて採用
     const personaApps = APPS_CATALOG.filter((a) => a.persona === persona);
-    // 2. 相性の良いカテゴリの一般アプリを優先して偏りを作る
+    // 2. 相性の良いカテゴリの一般アプリを未発見優先で採用して偏りを作る
     const preferredCats = new Set(PERSONA_PREFERRED_CATEGORIES[persona]);
-    const preferredGeneral = shuffleArray(
+    const preferredGeneral = prioritizeUncollected(
       APPS_CATALOG.filter((a) => (a.persona ?? "general") === "general" && preferredCats.has(a.category)),
+      collection,
     );
-    const others = shuffleArray(
+    const others = prioritizeUncollected(
       APPS_CATALOG.filter((a) => a.persona !== persona && !preferredCats.has(a.category)),
+      collection,
     );
 
     const combined = [
@@ -125,6 +137,7 @@ function buildHomePages(persona: PersonaType, pagesCount: number): AppItem[][] {
 function pickTargets(
   pages: AppItem[][],
   stageCount: StageCount,
+  collection: Record<string, number>,
   excludeIds: Set<string> = new Set(),
 ): { app: AppItem; pageIndex: number }[] {
   const pagesCount = pages.length;
@@ -141,8 +154,23 @@ function pickTargets(
   const usedIds = new Set(excludeIds);
 
   for (const pIdx of selectedPageIndices) {
-    const candidates = pages[pIdx].filter((a) => !usedIds.has(a.id));
-    const pool = candidates.length > 0 ? candidates : pages[pIdx].filter((a) => !picked.some((p) => p.app.id === a.id));
+    const pageApps = pages[pIdx];
+    const freshUncollected = pageApps.filter((a) => !usedIds.has(a.id) && !(collection[a.id] > 0));
+    const freshAny = pageApps.filter((a) => !usedIds.has(a.id));
+    const fallbackUncollected = pageApps.filter(
+      (a) => !picked.some((p) => p.app.id === a.id) && !(collection[a.id] > 0),
+    );
+    const fallbackAny = pageApps.filter((a) => !picked.some((p) => p.app.id === a.id));
+
+    const pool =
+      freshUncollected.length > 0
+        ? freshUncollected
+        : freshAny.length > 0
+          ? freshAny
+          : fallbackUncollected.length > 0
+            ? fallbackUncollected
+            : fallbackAny;
+
     const chosen = pool[Math.floor(Math.random() * pool.length)];
     usedIds.add(chosen.id);
     picked.push({ app: chosen, pageIndex: pIdx });
@@ -229,12 +257,12 @@ export default function App() {
             ? RANDOM_PERSONA_POOL[Math.floor(Math.random() * RANDOM_PERSONA_POOL.length)]
             : selectedPersona;
         setActivePersona(resolvedPersona);
-        nextPages = buildHomePages(resolvedPersona, targetPagesCount);
+        nextPages = buildHomePages(resolvedPersona, targetPagesCount, collection);
         setPages(nextPages);
       }
 
       const prevIds = new Set(targets.map((t) => t.app.id));
-      const nextTargets = pickTargets(nextPages, activeStageCount, keepLayout ? prevIds : new Set());
+      const nextTargets = pickTargets(nextPages, activeStageCount, collection, keepLayout ? prevIds : new Set());
 
       setTargets(nextTargets);
       setQuestionIndex(0);
@@ -255,7 +283,7 @@ export default function App() {
         scrollToPage(0, false);
       });
     },
-    [pages, scrollToPage, selectedPersona, stageCount, targets],
+    [collection, pages, scrollToPage, selectedPersona, stageCount, targets],
   );
 
   // 経過タイマー更新
