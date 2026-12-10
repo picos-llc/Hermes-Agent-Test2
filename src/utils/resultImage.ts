@@ -164,8 +164,8 @@ export interface ResultImagePayload {
 
 export async function generateResultImageBlob(payload: ResultImagePayload): Promise<Blob> {
   const scale = 2;
-  const width = 560;
-  const padding = 28;
+  const width = 400;
+  const padding = 22;
   const cardWidth = width - padding * 2;
   const fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif';
 
@@ -173,17 +173,18 @@ export async function generateResultImageBlob(payload: ResultImagePayload): Prom
   const measureCanvas = document.createElement("canvas");
   const mCtx = measureCanvas.getContext("2d");
   if (!mCtx) throw new Error("Canvas 2D context unavailable");
-  mCtx.font = `400 13px ${fontFamily}`;
+  mCtx.font = `400 12.5px ${fontFamily}`;
 
-  const textMaxWidth = cardWidth - 28 - 52 - 14;
+  const iconSize = 42;
+  const textMaxWidth = cardWidth - 24 - iconSize - 12;
   const wrappedPerResult = payload.results.map((r) => wrapText(mCtx, r.app.tsukkomi, textMaxWidth));
-  const rowHeights = wrappedPerResult.map((lines) => Math.max(76, 44 + lines.length * 18 + 12));
+  const rowHeights = wrappedPerResult.map((lines) => Math.max(72, 46 + lines.length * 18 + 10));
 
-  const headerHeight = 166;
+  const headerHeight = 158;
   const rowGap = 10;
   const rowsTotalHeight =
     rowHeights.reduce((sum, h) => sum + h, 0) + Math.max(0, rowHeights.length - 1) * rowGap;
-  const footerHeight = 36;
+  const footerHeight = 32;
   const height = padding + headerHeight + rowsTotalHeight + footerHeight + padding;
 
   const canvas = document.createElement("canvas");
@@ -202,33 +203,33 @@ export async function generateResultImageBlob(payload: ResultImagePayload): Prom
   ctx.fillRect(0, 0, width, height);
 
   // 外枠カード
-  drawRoundedRect(ctx, 14, 14, width - 28, height - 28, 24);
+  drawRoundedRect(ctx, 10, 10, width - 20, height - 20, 22);
   ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
   ctx.fill();
   ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // ヘッダー：タイトル・持ち主・タイム・ランク
+  // ヘッダー：持ち主・ステージ数・タイム・ランク
   let y = padding + 14;
   ctx.textAlign = "center";
   ctx.fillStyle = "#94a3b8";
-  ctx.font = `700 13px ${fontFamily}`;
+  ctx.font = `700 12.5px ${fontFamily}`;
   ctx.fillText(`${payload.personaBadge}  /  ${payload.stageCount}ステージクリア`, width / 2, y);
 
-  y += 42;
+  y += 40;
   ctx.fillStyle = "#ffffff";
-  ctx.font = `900 36px ${fontFamily}`;
+  ctx.font = `900 34px ${fontFamily}`;
   const timeW = ctx.measureText(payload.totalTimeText).width;
-  ctx.font = `900 28px ${fontFamily}`;
+  ctx.font = `900 25px ${fontFamily}`;
   const rankText = `ランク ${payload.rank}`;
   const rankW = ctx.measureText(rankText).width;
-  const gap = 16;
+  const gap = 12;
   const startX = (width - (timeW + gap + rankW)) / 2;
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffffff";
-  ctx.font = `900 36px ${fontFamily}`;
+  ctx.font = `900 34px ${fontFamily}`;
   ctx.fillText(payload.totalTimeText, startX, y);
 
   const rankColorMap: Record<string, string> = {
@@ -238,18 +239,18 @@ export async function generateResultImageBlob(payload: ResultImagePayload): Prom
     C: "#fda4af",
   };
   ctx.fillStyle = rankColorMap[payload.rank] ?? "#ffffff";
-  ctx.font = `900 28px ${fontFamily}`;
+  ctx.font = `900 25px ${fontFamily}`;
   ctx.fillText(rankText, startX + timeW + gap, y - 2);
 
-  y += 26;
+  y += 24;
   ctx.textAlign = "center";
   ctx.fillStyle = "#cbd5e1";
-  ctx.font = `600 14px ${fontFamily}`;
+  ctx.font = `600 13.5px ${fontFamily}`;
   ctx.fillText(payload.rankLabel, width / 2, y);
 
-  y += 22;
+  y += 21;
   ctx.fillStyle = "#94a3b8";
-  ctx.font = `400 12px ${fontFamily}`;
+  ctx.font = `400 11.5px ${fontFamily}`;
   ctx.fillText(
     `実測 ${payload.elapsedText} ＋ ペナルティ ${payload.penaltyText}（お手つき ${payload.mistakes}回）`,
     width / 2,
@@ -266,7 +267,7 @@ export async function generateResultImageBlob(payload: ResultImagePayload): Prom
     const rowH = rowHeights[i];
     const lines = wrappedPerResult[i];
 
-    drawRoundedRect(ctx, padding, y, cardWidth, rowH, 16);
+    drawRoundedRect(ctx, padding, y, cardWidth, rowH, 14);
     ctx.fillStyle = "rgba(2, 6, 23, 0.72)";
     ctx.fill();
     ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
@@ -274,15 +275,14 @@ export async function generateResultImageBlob(payload: ResultImagePayload): Prom
     ctx.stroke();
 
     // アイコン背景
-    const iconX = padding + 14;
+    const iconX = padding + 12;
     const iconY = y + 14;
-    const iconSize = 48;
     const [fromCol, toCol] = parseGradientColors(r.app.bgClass);
     const iconGrad = ctx.createLinearGradient(iconX, iconY, iconX + iconSize, iconY + iconSize);
     iconGrad.addColorStop(0, fromCol);
     iconGrad.addColorStop(1, toCol);
 
-    drawRoundedRect(ctx, iconX, iconY, iconSize, iconSize, 12);
+    drawRoundedRect(ctx, iconX, iconY, iconSize, iconSize, 10);
     ctx.fillStyle = iconGrad;
     ctx.fill();
     ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
@@ -293,31 +293,31 @@ export async function generateResultImageBlob(payload: ResultImagePayload): Prom
     ctx.drawImage(svgImages[i], iconX, iconY, iconSize, iconSize);
 
     // アプリ名とタイム
-    const textX = iconX + iconSize + 14;
-    const rightEdge = padding + cardWidth - 14;
+    const textX = iconX + iconSize + 12;
+    const rightEdge = padding + cardWidth - 12;
     const metaText = `P.${r.pageIndex + 1} / ${(r.timeMs / 1000).toFixed(2)}秒`;
 
     ctx.textAlign = "right";
     ctx.fillStyle = "#7dd3fc";
-    ctx.font = `700 12px ${fontFamily}`;
-    ctx.fillText(metaText, rightEdge, y + 30);
+    ctx.font = `700 11.5px ${fontFamily}`;
+    ctx.fillText(metaText, rightEdge, y + 28);
     const metaW = ctx.measureText(metaText).width;
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffffff";
-    ctx.font = `700 14px ${fontFamily}`;
-    const titleMaxW = rightEdge - metaW - 10 - textX;
+    ctx.font = `700 13.5px ${fontFamily}`;
+    const titleMaxW = rightEdge - metaW - 8 - textX;
     let title = `${i + 1}. ${r.app.fullName}`;
     while (ctx.measureText(title).width > titleMaxW && title.length > 2) {
       title = `${title.slice(0, -2)}…`;
     }
-    ctx.fillText(title, textX, y + 30);
+    ctx.fillText(title, textX, y + 28);
 
     // ツッコミテキスト
     ctx.fillStyle = "#cbd5e1";
-    ctx.font = `400 13px ${fontFamily}`;
+    ctx.font = `400 12.5px ${fontFamily}`;
     for (let li = 0; li < lines.length; li++) {
-      ctx.fillText(lines[li], textX, y + 52 + li * 18);
+      ctx.fillText(lines[li], textX, y + 50 + li * 18);
     }
 
     y += rowH + rowGap;
@@ -327,7 +327,7 @@ export async function generateResultImageBlob(payload: ResultImagePayload): Prom
   ctx.textAlign = "center";
   ctx.fillStyle = "#64748b";
   ctx.font = `600 11px ${fontFamily}`;
-  ctx.fillText("アイコンどこだっけ！？", width / 2, height - padding - 4);
+  ctx.fillText("アイコンどこだっけ！？", width / 2, height - padding);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
