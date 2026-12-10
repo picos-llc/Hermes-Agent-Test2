@@ -1,9 +1,24 @@
-# Hermes-Agent-Test2
+# アイコンどこだっけ！？ (`Hermes-Agent-Test2`)
 
-Discord だけでソフトウェアを開発する体験会（Part 2）用の開発リポジトリです。
-GitHub Issue → ブランチ作成 → Pull Request → マージ → GitHub Pages 公開の一連の開発フローを、チャット上から進めるための基盤が整備されています。
+スマホのホーム画面（5ページ × 20個 = 計100個）にびっしり並んだクセ強架空アプリアイコンの中から、お題のアプリを3問連続で探し出す早押し＆位置記憶タイムアタックゲームです。
 
 - **公開 URL（GitHub Pages）**: https://picos-llc.github.io/Hermes-Agent-Test2/
+
+---
+
+## 主な特徴
+
+- **100種類のオリジナル架空アプリ**: SNS・決済・食事・健康・ゲーム・仕事/AI・カメラ・謎ツール・交通・通販の10カテゴリ×10個。クセのあるSVGアイコンと、思わずツッコミを入れたくなる名前＆一言説明を収録
+- **5ページ横スワイプのホーム画面**: スマホのタッチスワイプ（PCは矢印ボタン / キーボード `←` `→` / ページドット）でページ切り替え
+- **3問1セット・配置固定**: 1セットごとに100個の配置が固定されるため、探しながら他のアイコンの場所を記憶しておくと2問目・3問目が爆速に
+- **お手つきペナルティ＆タイムアタック**: 違うアイコンをタップすると `+1.5秒` のペナルティ。クリア後にランク判定（S/A/B/C）・ツッコミ図鑑・結果シェアコピーが可能
+
+---
+
+## 技術スタック
+
+- **フロントエンド**: Vite + React + TypeScript + Tailwind CSS (`@tailwindcss/vite`) + `lucide-react`
+- **ホスティング**: GitHub Pages（`main` ブランチの `/docs` ディレクトリを配信）
 
 ---
 
@@ -17,20 +32,43 @@ GitHub Issue → ブランチ作成 → Pull Request → マージ → GitHub Pa
 │   │   ├── config.yml            # Issue 作成画面設定
 │   │   └── feature_request.yml   # 機能要望・改善提案用 Issue テンプレート
 │   └── pull_request_template.md  # Pull Request テンプレート
-├── docs/
-│   └── index.html                # GitHub Pages 配信用エントリ（main ブランチ /docs）
+├── docs/                         # Vite 本番ビルド出力（GitHub Pages 配信元）
+├── src/
+│   ├── components/
+│   │   └── AppIconGraphic.tsx    # 100種アプリアイコンSVGレンダラー
+│   ├── data/
+│   │   └── apps.ts               # 架空アプリ100個のデータ＆ツッコミ集
+│   ├── App.tsx                   # タイトル・5ページホーム画面・リザルトUI
+│   ├── index.css                 # Tailwind CSS エントリ・シェイクアニメーション
+│   ├── main.tsx
+│   ├── types.ts
+│   └── vite-env.d.ts
+├── .gitignore
 ├── CONTRIBUTING.md               # 開発ワークフロー・環境制約・運用ガイド
+├── index.html
+├── package.json
+├── tsconfig.json
+├── vite.config.ts                # base: '/Hermes-Agent-Test2/', outDir: 'docs'
 └── README.md
 ```
 
 ---
 
-## GitHub Pages とワークフロー方針
+## 開発コマンド
 
-- **配信方式**: `main` ブランチの `/docs` ディレクトリを GitHub Pages の公開ソースとして配信しています。
-- **環境制約（Bot トークン権限）**:
-  - 開発支援 Bot（`picos-agent-bot`）のトークンは `gist, read:org, repo` スコープのため、`.github/workflows/` の push や Pages 設定 API の変更は行えません。
-  - そのため GitHub Actions による Pages デプロイではなく、`/docs` にビルド成果物や静的ファイルを配置して `main` へマージする運用を採用しています（Vite 等を導入する場合は `outDir: 'docs'` を推奨）。
+```bash
+# 依存パッケージのインストール
+npm install
+
+# ローカル開発サーバー起動
+npm run dev
+
+# 型チェック & 本番ビルド（docs/ へ出力）
+npm run build
+
+# プレビュー確認
+npm run preview
+```
 
 ---
 
