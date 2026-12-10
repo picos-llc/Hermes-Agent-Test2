@@ -242,8 +242,11 @@ export function CollectionView({ collection, onBack }: Props) {
             <div className="flex flex-col items-center text-center space-y-3">
               <AppIconGraphic app={detailApp} size="lg" />
               <div>
-                <h3 className="text-lg font-extrabold text-white">{detailApp.fullName}</h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <h3 className="text-lg font-extrabold text-white">{detailApp.name}</h3>
+                {detailApp.fullName !== detailApp.name && (
+                  <p className="text-xs font-medium text-sky-300 mt-0.5">{detailApp.fullName}</p>
+                )}
+                <p className="text-xs text-slate-400 mt-1">
                   発見回数：{collection[detailApp.id] ?? 0}回
                 </p>
               </div>

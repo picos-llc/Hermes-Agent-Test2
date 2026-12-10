@@ -1383,7 +1383,7 @@ export const APPS_CATALOG: AppItem[] = [
   },
   {
     id: "gal-18",
-    name: "深夜ラーメン",
+    name: "〆ラーメン",
     fullName: "飲んだ後の罪悪感ゼロラーメン",
     category: "food",
     persona: "gal",
