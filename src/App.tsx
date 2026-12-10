@@ -19,9 +19,7 @@ import { CollectionView } from "./components/CollectionView";
 import { APPS_CATALOG } from "./data/apps";
 import type { AppCategory, AppItem, GamePhase, PersonaType, QuestionResult } from "./types";
 
-const PAGES_COUNT = 5;
 const APPS_PER_PAGE = 20;
-const TOTAL_HOME_APPS = PAGES_COUNT * APPS_PER_PAGE;
 const PENALTY_MS = 1500;
 const COLLECTION_STORAGE_KEY = "app-icon-speed-tap-collection";
 
@@ -61,11 +59,15 @@ function loadCollection(): Record<string, number> {
 
 type StageCount = 3 | 5 | 10;
 
-const STAGE_OPTIONS: { count: StageCount; label: string; desc: string }[] = [
-  { count: 3, label: "サクッと", desc: "3ステージ" },
-  { count: 5, label: "ふつう", desc: "5ステージ" },
-  { count: 10, label: "やり込み", desc: "10ステージ" },
+const STAGE_OPTIONS: { count: StageCount; label: string; desc: string; pages: number }[] = [
+  { count: 3, label: "サクッと", desc: "3戦 / 3P", pages: 3 },
+  { count: 5, label: "ふつう", desc: "5戦 / 4P", pages: 4 },
+  { count: 10, label: "やり込み", desc: "10戦 / 5P", pages: 5 },
 ];
+
+function getPagesCount(stageCount: StageCount): number {
+  return STAGE_OPTIONS.find((opt) => opt.count === stageCount)?.pages ?? 5;
+}
 
 function getBestStorageKey(stageCount: StageCount): string {
   return `app-icon-speed-tap-best-ms-${stageCount}`;
@@ -89,11 +91,12 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
-function buildHomePages(persona: PersonaType): AppItem[][] {
+function buildHomePages(persona: PersonaType, pagesCount: number): AppItem[][] {
+  const totalHomeApps = pagesCount * APPS_PER_PAGE;
   let selectedPool: AppItem[];
 
   if (persona === "general") {
-    selectedPool = shuffleArray(APPS_CATALOG).slice(0, TOTAL_HOME_APPS);
+    selectedPool = shuffleArray(APPS_CATALOG).slice(0, totalHomeApps);
   } else {
     // 1. 該当ペルソナ専用アプリ(20個)をすべて採用
     const personaApps = APPS_CATALOG.filter((a) => a.persona === persona);
@@ -111,10 +114,10 @@ function buildHomePages(persona: PersonaType): AppItem[][] {
       ...preferredGeneral.slice(0, 45),
       ...others,
     ];
-    selectedPool = shuffleArray(combined.slice(0, TOTAL_HOME_APPS));
+    selectedPool = shuffleArray(combined.slice(0, totalHomeApps));
   }
 
-  return Array.from({ length: PAGES_COUNT }, (_, i) =>
+  return Array.from({ length: pagesCount }, (_, i) =>
     selectedPool.slice(i * APPS_PER_PAGE, (i + 1) * APPS_PER_PAGE),
   );
 }
@@ -124,11 +127,13 @@ function pickTargets(
   stageCount: StageCount,
   excludeIds: Set<string> = new Set(),
 ): { app: AppItem; pageIndex: number }[] {
-  // 全5ページから均等かつランダムな順番で出題する
+  const pagesCount = pages.length;
+  const pageIndicesBase = Array.from({ length: pagesCount }, (_, i) => i);
+  // 全ページから均等かつランダムな順番で出題する
   const pageSlots: number[] = [];
-  const rounds = Math.ceil(stageCount / PAGES_COUNT);
+  const rounds = Math.ceil(stageCount / pagesCount);
   for (let r = 0; r < rounds; r++) {
-    pageSlots.push(...shuffleArray([0, 1, 2, 3, 4]));
+    pageSlots.push(...shuffleArray(pageIndicesBase));
   }
   const selectedPageIndices = pageSlots.slice(0, stageCount);
 
@@ -196,30 +201,35 @@ export default function App() {
 
   const currentTarget = targets[questionIndex];
   const currentBestTimeMs = bestTimes[stageCount];
+  const pagesCount = pages.length > 0 ? pages.length : getPagesCount(stageCount);
 
-  const scrollToPage = useCallback((pageIdx: number, smooth = true) => {
-    const clamped = Math.max(0, Math.min(PAGES_COUNT - 1, pageIdx));
-    setCurrentPage(clamped);
-    const el = scrollerRef.current;
-    if (el) {
-      el.scrollTo({
-        left: clamped * el.clientWidth,
-        behavior: smooth ? "smooth" : "instant",
-      });
-    }
-  }, []);
+  const scrollToPage = useCallback(
+    (pageIdx: number, smooth = true) => {
+      const clamped = Math.max(0, Math.min(pagesCount - 1, pageIdx));
+      setCurrentPage(clamped);
+      const el = scrollerRef.current;
+      if (el) {
+        el.scrollTo({
+          left: clamped * el.clientWidth,
+          behavior: smooth ? "smooth" : "instant",
+        });
+      }
+    },
+    [pagesCount],
+  );
 
   const startNewSet = useCallback(
     (keepLayout = false, overrideStageCount?: StageCount) => {
       const activeStageCount = overrideStageCount ?? stageCount;
+      const targetPagesCount = getPagesCount(activeStageCount);
       let nextPages = pages;
-      if (!keepLayout || pages.length === 0) {
+      if (!keepLayout || pages.length !== targetPagesCount) {
         const resolvedPersona: PersonaType =
           selectedPersona === "random"
             ? RANDOM_PERSONA_POOL[Math.floor(Math.random() * RANDOM_PERSONA_POOL.length)]
             : selectedPersona;
         setActivePersona(resolvedPersona);
-        nextPages = buildHomePages(resolvedPersona);
+        nextPages = buildHomePages(resolvedPersona, targetPagesCount);
         setPages(nextPages);
       }
 
@@ -281,10 +291,10 @@ export default function App() {
     const el = scrollerRef.current;
     if (!el || el.clientWidth === 0) return;
     const idx = Math.round(el.scrollLeft / el.clientWidth);
-    if (idx !== currentPage && idx >= 0 && idx < PAGES_COUNT) {
+    if (idx !== currentPage && idx >= 0 && idx < pagesCount) {
       setCurrentPage(idx);
     }
-  }, [currentPage]);
+  }, [currentPage, pagesCount]);
 
   const handleIconTap = (tapped: AppItem) => {
     if (phase !== "playing" || !currentTarget) return;
@@ -423,7 +433,7 @@ export default function App() {
               アイコンどこだっけ！？
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              全{APPS_CATALOG.length}種のクセ強アプリから100個が並ぶスマホ画面で、お題のアイコンを早押し！
+              全{APPS_CATALOG.length}種のクセ強アプリが並ぶスマホホーム画面から、お題のアイコンを早押し！
             </p>
           </div>
 
@@ -505,7 +515,7 @@ export default function App() {
               <Sparkles className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
               <span>
                 <strong className="text-white">操作方法：</strong>
-                左右スワイプ（PCは矢印ボタン / キー）で5ページ移動。お手つきは{" "}
+                左右スワイプ（PCは矢印ボタン / キー）でページ移動。お手つきは{" "}
                 <strong className="text-rose-400">+1.5秒</strong>！
               </span>
             </li>
@@ -668,7 +678,7 @@ export default function App() {
               {getPersonaBadge(activePersona)}
             </span>
             <span className="text-xs font-semibold text-slate-400">
-              P.{currentPage + 1}/{PAGES_COUNT}
+              P.{currentPage + 1}/{pagesCount}
             </span>
           </div>
 
@@ -756,7 +766,7 @@ export default function App() {
           </button>
 
           <div className="flex items-center gap-2">
-            {Array.from({ length: PAGES_COUNT }, (_, idx) => (
+            {Array.from({ length: pagesCount }, (_, idx) => (
               <button
                 key={`dot-${idx}`}
                 type="button"
@@ -772,7 +782,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => scrollToPage(currentPage + 1)}
-            disabled={currentPage === PAGES_COUNT - 1}
+            disabled={currentPage === pagesCount - 1}
             aria-label="次のページ"
             className="p-2 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 disabled:cursor-not-allowed text-white transition cursor-pointer"
           >
