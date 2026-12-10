@@ -76,7 +76,7 @@ export interface AppItem {
   tsukkomi: string;
 }
 
-export type GamePhase = "title" | "playing" | "result";
+export type GamePhase = "title" | "playing" | "result" | "collection";
 
 export interface QuestionResult {
   app: AppItem;
