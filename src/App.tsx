@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown,
+  ArrowLeft,
   BookOpen,
   Check,
   ChevronLeft,
@@ -10,11 +10,8 @@ import {
   Share2,
   Shuffle,
   Smartphone,
-  Sparkles,
-  Target,
   Timer,
   Trophy,
-  Zap,
 } from "lucide-react";
 import { AppIconGraphic } from "./components/AppIconGraphic";
 import { CollectionView } from "./components/CollectionView";
@@ -23,6 +20,7 @@ import type { AppCategory, AppItem, GamePhase, PersonaType, QuestionResult } fro
 
 const APPS_PER_PAGE = 20;
 const PENALTY_MS = 1500;
+const PROMPT_MODAL_DURATION_MS = 2000;
 const COLLECTION_STORAGE_KEY = "app-icon-speed-tap-collection";
 
 type PersonaSelection = "random" | PersonaType;
@@ -110,9 +108,7 @@ function buildHomePages(
   if (persona === "general") {
     selectedPool = shuffleArray(prioritizeUncollected(APPS_CATALOG, collection).slice(0, totalHomeApps));
   } else {
-    // 1. 該当ペルソナ専用アプリ(20個)をすべて採用
     const personaApps = APPS_CATALOG.filter((a) => a.persona === persona);
-    // 2. 相性の良いカテゴリの一般アプリを未発見優先で採用して偏りを作る
     const preferredCats = new Set(PERSONA_PREFERRED_CATEGORIES[persona]);
     const preferredGeneral = prioritizeUncollected(
       APPS_CATALOG.filter((a) => (a.persona ?? "general") === "general" && preferredCats.has(a.category)),
@@ -123,11 +119,7 @@ function buildHomePages(
       collection,
     );
 
-    const combined = [
-      ...personaApps,
-      ...preferredGeneral.slice(0, 45),
-      ...others,
-    ];
+    const combined = [...personaApps, ...preferredGeneral.slice(0, 45), ...others];
     selectedPool = shuffleArray(combined.slice(0, totalHomeApps));
   }
 
@@ -144,7 +136,6 @@ function pickTargets(
 ): { app: AppItem; pageIndex: number }[] {
   const pagesCount = pages.length;
   const pageIndicesBase = Array.from({ length: pagesCount }, (_, i) => i);
-  // 全ページから均等かつランダムな順番で出題する
   const pageSlots: number[] = [];
   const rounds = Math.ceil(stageCount / pagesCount);
   for (let r = 0; r < rounds; r++) {
@@ -200,6 +191,7 @@ function getRank(totalMs: number, stageCount: StageCount): { rank: string; label
 
 export default function App() {
   const [phase, setPhase] = useState<GamePhase>("title");
+  const [titleStep, setTitleStep] = useState<1 | 2>(1);
   const [stageCount, setStageCount] = useState<StageCount>(3);
   const [selectedPersona, setSelectedPersona] = useState<PersonaSelection>("random");
   const [activePersona, setActivePersona] = useState<PersonaType>("general");
@@ -207,6 +199,7 @@ export default function App() {
   const [targets, setTargets] = useState<{ app: AppItem; pageIndex: number }[]>([]);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [currentPage, setCurrentPage] = useState(0);
+  const [isPromptModalOpen, setIsPromptModalOpen] = useState(false);
 
   const [elapsedMs, setElapsedMs] = useState(0);
   const [penaltyMs, setPenaltyMs] = useState(0);
@@ -225,7 +218,8 @@ export default function App() {
   const [collection, setCollection] = useState<Record<string, number>>(() => loadCollection());
   const [collectionReturnPhase, setCollectionReturnPhase] = useState<"title" | "result">("title");
 
-  const setStartAtRef = useRef<number>(0);
+  const accumulatedMsRef = useRef<number>(0);
+  const activeStartAtRef = useRef<number>(0);
   const questionStartAtRef = useRef<number>(0);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
@@ -266,6 +260,7 @@ export default function App() {
       const prevIds = new Set(targets.map((t) => t.app.id));
       const nextTargets = pickTargets(nextPages, activeStageCount, collection, keepLayout ? prevIds : new Set());
 
+      accumulatedMsRef.current = 0;
       setTargets(nextTargets);
       setQuestionIndex(0);
       setResults([]);
@@ -275,11 +270,8 @@ export default function App() {
       setFeedback(null);
       setCopied(false);
       setIsNewBest(false);
+      setIsPromptModalOpen(true);
       setPhase("playing");
-
-      const now = performance.now();
-      setStartAtRef.current = now;
-      questionStartAtRef.current = now;
 
       requestAnimationFrame(() => {
         scrollToPage(0, false);
@@ -288,21 +280,35 @@ export default function App() {
     [collection, pages, scrollToPage, selectedPersona, stageCount, targets],
   );
 
-  // 経過タイマー更新
+  // お題モーダル表示中はタイマー停止し、2秒後に自動で閉じてタイマースタート
   useEffect(() => {
-    if (phase !== "playing") return;
+    if (phase !== "playing" || !isPromptModalOpen) return;
+
+    const timer = window.setTimeout(() => {
+      const now = performance.now();
+      activeStartAtRef.current = now;
+      questionStartAtRef.current = now;
+      setIsPromptModalOpen(false);
+    }, PROMPT_MODAL_DURATION_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [phase, isPromptModalOpen, questionIndex]);
+
+  // 経過タイマー更新（モーダル表示中は止める）
+  useEffect(() => {
+    if (phase !== "playing" || isPromptModalOpen) return;
     let rafId = 0;
     const tick = () => {
-      setElapsedMs(performance.now() - setStartAtRef.current);
+      setElapsedMs(accumulatedMsRef.current + (performance.now() - activeStartAtRef.current));
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [phase]);
+  }, [phase, isPromptModalOpen]);
 
   // PC向けキーボード左右キーでページ送り
   useEffect(() => {
-    if (phase !== "playing") return;
+    if (phase !== "playing" || isPromptModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft") {
         e.preventDefault();
@@ -314,7 +320,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentPage, phase, scrollToPage]);
+  }, [currentPage, isPromptModalOpen, phase, scrollToPage]);
 
   // スクロール位置から現在ページを同期
   const handleScroll = useCallback(() => {
@@ -327,11 +333,12 @@ export default function App() {
   }, [currentPage, pagesCount]);
 
   const handleIconTap = (tapped: AppItem) => {
-    if (phase !== "playing" || !currentTarget) return;
+    if (phase !== "playing" || isPromptModalOpen || !currentTarget) return;
 
     if (tapped.id === currentTarget.app.id) {
       const now = performance.now();
       const qTime = now - questionStartAtRef.current;
+      accumulatedMsRef.current += qTime;
 
       setCollection((prev) => {
         const next = { ...prev, [tapped.id]: (prev[tapped.id] ?? 0) + 1 };
@@ -355,7 +362,7 @@ export default function App() {
       setResults(nextResults);
 
       if (questionIndex + 1 >= targets.length) {
-        const finalElapsed = now - setStartAtRef.current;
+        const finalElapsed = accumulatedMsRef.current;
         const totalWithPenalty = finalElapsed + penaltyMs;
         setElapsedMs(finalElapsed);
         setPhase("result");
@@ -371,11 +378,11 @@ export default function App() {
           }
         }
       } else {
-        setFeedback({ type: "hit", text: `正解！ (${formatSec(qTime)})` });
-        setTimeout(() => setFeedback(null), 700);
+        setElapsedMs(accumulatedMsRef.current);
         setQuestionIndex((prev) => prev + 1);
         setQuestionMistakes(0);
-        questionStartAtRef.current = now;
+        setFeedback(null);
+        setIsPromptModalOpen(true);
       }
     } else {
       setPenaltyMs((prev) => prev + PENALTY_MS);
@@ -425,7 +432,7 @@ export default function App() {
   }
 
   // ==========================================
-  // タイトル画面
+  // タイトル画面（2段階・スクロールなし）
   // ==========================================
   if (phase === "title") {
     const previewApps =
@@ -435,20 +442,16 @@ export default function App() {
             APPS_CATALOG.find((a) => a.id === "eng-01"),
             APPS_CATALOG.find((a) => a.id === "cmd-01"),
             APPS_CATALOG.find((a) => a.id === "snr-01"),
-            APPS_CATALOG.find((a) => a.id === "gal-03"),
-            APPS_CATALOG.find((a) => a.id === "eng-02"),
-            APPS_CATALOG.find((a) => a.id === "cmd-03"),
-            APPS_CATALOG.find((a) => a.id === "snr-05"),
           ].filter((a): a is AppItem => Boolean(a))
-        : APPS_CATALOG.filter((a) => (a.persona ?? "general") === selectedPersona).slice(0, 8);
+        : APPS_CATALOG.filter((a) => (a.persona ?? "general") === selectedPersona).slice(0, 4);
 
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950">
+      <div className="h-[100dvh] overflow-hidden flex items-center justify-center p-3 sm:p-4 bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950">
         <div className="w-full max-w-md rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30">
               <Smartphone className="w-3.5 h-3.5" />
-              早押し＆位置記憶ゲーム
+              早押しタイムアタック
             </span>
             {currentBestTimeMs !== null && (
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300">
@@ -458,14 +461,9 @@ export default function App() {
             )}
           </div>
 
-          <div className="space-y-1.5 text-center">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              アイコンどこだっけ！？
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              全{APPS_CATALOG.length}種のクセ強アプリが並ぶスマホホーム画面から、お題のアイコンを早押し！
-            </p>
-          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white text-center">
+            アイコンどこだっけ！？
+          </h1>
 
           <div className="grid grid-cols-4 gap-2.5 p-3 rounded-2xl bg-slate-950/70 border border-white/10">
             {previewApps.map((app) => (
@@ -476,110 +474,110 @@ export default function App() {
             ))}
           </div>
 
-          {/* 誰のスマホ？ */}
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider text-center">
-              誰のスマホで遊ぶ？
-            </p>
-            <div className="grid grid-cols-3 gap-1.5">
-              {PERSONA_OPTIONS.map((opt) => {
-                const active = selectedPersona === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setSelectedPersona(opt.id)}
-                    className={`rounded-xl px-2 py-2 border text-center transition cursor-pointer ${
-                      active
-                        ? "bg-amber-400/20 border-amber-400 text-white shadow-sm"
-                        : "bg-slate-950/50 border-white/10 text-slate-300 hover:bg-white/5"
-                    }`}
-                  >
-                    <div className="text-[11px] font-bold truncate">{opt.badge.split(" ")[0]} {opt.label}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {titleStep === 1 ? (
+            <>
+              {/* Step 1: 難易度選択＆遊んでみる */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider text-center">
+                  難易度を選択
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {STAGE_OPTIONS.map((opt) => {
+                    const selected = stageCount === opt.count;
+                    const best = bestTimes[opt.count];
+                    return (
+                      <button
+                        key={opt.count}
+                        type="button"
+                        onClick={() => setStageCount(opt.count)}
+                        className={`rounded-2xl p-2.5 border text-center transition cursor-pointer ${
+                          selected
+                            ? "bg-sky-500/20 border-sky-400 text-white shadow-md shadow-sky-500/15"
+                            : "bg-slate-950/50 border-white/10 text-slate-300 hover:bg-white/5"
+                        }`}
+                      >
+                        <div className="text-[11px] font-semibold text-sky-300">{opt.label}</div>
+                        <div className="text-sm font-extrabold mt-0.5">{opt.desc}</div>
+                        <div className="text-[10px] text-slate-400 mt-1 tabular-nums">
+                          {best !== null ? `Best ${formatSec(best)}` : "未挑戦"}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          {/* ステージ数選択 */}
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider text-center">
-              ステージ数を選択
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {STAGE_OPTIONS.map((opt) => {
-                const selected = stageCount === opt.count;
-                const best = bestTimes[opt.count];
-                return (
-                  <button
-                    key={opt.count}
-                    type="button"
-                    onClick={() => setStageCount(opt.count)}
-                    className={`rounded-2xl p-2.5 border text-center transition cursor-pointer ${
-                      selected
-                        ? "bg-sky-500/20 border-sky-400 text-white shadow-md shadow-sky-500/15"
-                        : "bg-slate-950/50 border-white/10 text-slate-300 hover:bg-white/5"
-                    }`}
-                  >
-                    <div className="text-[11px] font-semibold text-sky-300">{opt.label}</div>
-                    <div className="text-sm font-extrabold mt-0.5">{opt.desc}</div>
-                    <div className="text-[10px] text-slate-400 mt-1 tabular-nums">
-                      {best !== null ? `Best ${formatSec(best)}` : "未挑戦"}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+              <button
+                type="button"
+                onClick={() => setTitleStep(2)}
+                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-500 hover:from-sky-300 hover:to-indigo-400 active:scale-[0.98] transition font-bold text-slate-950 text-base shadow-lg shadow-sky-500/25 cursor-pointer"
+              >
+                遊んでみる
+              </button>
 
-          <ul className="space-y-2 text-xs text-slate-300 bg-white/5 rounded-2xl p-3.5 border border-white/10">
-            <li className="flex items-start gap-2">
-              <Target className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <span>
-                <strong className="text-white">遊び方：</strong>
-                画面上部の <strong className="text-amber-300">「探すお題」</strong> を見て、下のホーム画面から同じアイコンを探してタップ！
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <Zap className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span>
-                <strong className="text-white">1セット配置固定：</strong>
-                探しながら他のアイコンの場所も覚えておくと後半ステージが爆速に！
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <Sparkles className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-              <span>
-                <strong className="text-white">操作方法：</strong>
-                左右スワイプ（PCは矢印ボタン / キー）でページ移動。お手つきは{" "}
-                <strong className="text-rose-400">+1.5秒</strong>！
-              </span>
-            </li>
-          </ul>
+              <button
+                type="button"
+                onClick={() => {
+                  setCollectionReturnPhase("title");
+                  setPhase("collection");
+                }}
+                className="w-full py-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-sm font-bold text-slate-200 flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4 text-sky-400" />
+                アプリ図鑑
+                <span className="px-2 py-0.5 rounded-full text-xs bg-sky-500/20 text-sky-300 tabular-nums">
+                  {unlockedCount} / {APPS_CATALOG.length}
+                </span>
+              </button>
+            </>
+          ) : (
+            <>
+              {/* Step 2: 誰のスマホ選択＆ゲーム開始 */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider text-center">
+                  誰のスマホで遊ぶ？
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {PERSONA_OPTIONS.map((opt) => {
+                    const active = selectedPersona === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSelectedPersona(opt.id)}
+                        className={`rounded-xl px-2 py-2.5 border text-center transition cursor-pointer ${
+                          active
+                            ? "bg-amber-400/20 border-amber-400 text-white shadow-sm"
+                            : "bg-slate-950/50 border-white/10 text-slate-300 hover:bg-white/5"
+                        }`}
+                      >
+                        <div className="text-xs font-bold truncate">
+                          {opt.badge.split(" ")[0]} {opt.label}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          <button
-            type="button"
-            onClick={() => startNewSet(false, stageCount)}
-            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-500 hover:from-sky-300 hover:to-indigo-400 active:scale-[0.98] transition font-bold text-slate-950 text-base shadow-lg shadow-sky-500/25 cursor-pointer"
-          >
-            {stageCount}ステージでスタート！
-          </button>
+              <button
+                type="button"
+                onClick={() => startNewSet(false, stageCount)}
+                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 active:scale-[0.98] transition font-extrabold text-slate-950 text-base shadow-lg shadow-amber-500/25 cursor-pointer"
+              >
+                ゲーム開始！
+              </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setCollectionReturnPhase("title");
-              setPhase("collection");
-            }}
-            className="w-full py-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-sm font-bold text-slate-200 flex items-center justify-center gap-2 transition cursor-pointer"
-          >
-            <BookOpen className="w-4 h-4 text-sky-400" />
-            アプリ図鑑を見る
-            <span className="px-2 py-0.5 rounded-full text-xs bg-sky-500/20 text-sky-300 tabular-nums">
-              {unlockedCount} / {APPS_CATALOG.length}
-            </span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setTitleStep(1)}
+                className="w-full py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white flex items-center justify-center gap-1 transition cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                難易度選択へ戻る
+              </button>
+            </>
+          )}
         </div>
       </div>
     );
@@ -615,7 +613,7 @@ export default function App() {
             <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
               今回のお題＆ツッコミ図鑑
             </h2>
-            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+            <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
               {results.map((r, idx) => (
                 <div
                   key={`${r.app.id}-${idx}`}
@@ -682,7 +680,10 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setPhase("title")}
+                onClick={() => {
+                  setTitleStep(1);
+                  setPhase("title");
+                }}
                 className="py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer"
               >
                 タイトルへ戻る
@@ -695,102 +696,77 @@ export default function App() {
   }
 
   // ==========================================
-  // プレイ画面
+  // プレイ画面（100dvh収容・縦スクロールなし）
   // ==========================================
   return (
-    <div className="min-h-screen flex flex-col items-center justify-between py-2 px-2 sm:py-4 bg-gradient-to-b from-slate-950 via-indigo-950/80 to-slate-950 select-none">
+    <div className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-center sm:py-3 sm:px-3 bg-gradient-to-b from-slate-950 via-indigo-950/80 to-slate-950 select-none">
       {/* スマホフレームコンテナ */}
       <div
-        className={`w-full max-w-[430px] flex-1 flex flex-col rounded-[28px] bg-slate-900/80 border border-white/15 shadow-2xl overflow-hidden backdrop-blur-md ${
+        className={`relative w-full max-w-[430px] h-full sm:max-h-[820px] flex flex-col sm:rounded-[28px] bg-slate-900/80 sm:border border-white/15 shadow-2xl overflow-hidden backdrop-blur-md ${
           shakeTrigger ? "animate-shake" : ""
         }`}
       >
         {/* ステータスバー & タイマー */}
-        <div className="px-4 pt-3 pb-2 flex items-center justify-between border-b border-white/10 bg-slate-950/60">
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-500 text-slate-950">
-              Stage {questionIndex + 1} / {targets.length}
+        <div className="px-3.5 py-2 flex items-center justify-between border-b border-white/10 bg-slate-950/70 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-sky-500 text-slate-950 shrink-0">
+              {questionIndex + 1} / {targets.length}
             </span>
-            <span className="text-[11px] font-semibold text-amber-300 truncate max-w-[120px]">
+            <span className="text-[11px] font-semibold text-amber-300 truncate">
               {getPersonaBadge(activePersona)}
-            </span>
-            <span className="text-xs font-semibold text-slate-400">
-              P.{currentPage + 1}/{pagesCount}
             </span>
           </div>
 
-          <div className="flex items-center gap-2 tabular-nums">
+          <div className="flex items-center gap-2 tabular-nums shrink-0">
             {penaltyMs > 0 && (
-              <span className="text-xs font-bold text-rose-400">+{(penaltyMs / 1000).toFixed(1)}s</span>
+              <span className="text-[11px] font-bold text-rose-400">+{(penaltyMs / 1000).toFixed(1)}s</span>
             )}
             <span className="inline-flex items-center gap-1 text-sm font-extrabold text-white">
-              <Timer className="w-4 h-4 text-sky-400" />
+              <Timer className="w-3.5 h-3.5 text-sky-400" />
               {(totalTimeMs / 1000).toFixed(2)}s
             </span>
           </div>
         </div>
 
-        {/* お題ターゲットカード */}
+        {/* スリムなお題バー（アイコン＋タイトルのみ） */}
         {currentTarget && (
-          <div className="px-3 pt-2 pb-2 bg-slate-950/90 border-b border-white/15 relative space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-300 tracking-wide">
-                <Target className="w-3.5 h-3.5 text-amber-400" />
-                お題：このアイコンを下から探してタップ！
-              </span>
-              <ArrowDown className="w-3.5 h-3.5 text-amber-400 animate-bounce" />
-            </div>
-
-            <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-gradient-to-r from-amber-500/20 via-sky-500/15 to-indigo-500/20 border-2 border-amber-400/75 shadow-lg shadow-amber-500/10">
-              <AppIconGraphic app={currentTarget.app} size="md" />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm sm:text-base font-extrabold text-white truncate">
-                  {currentTarget.app.fullName}
-                </div>
-                <p className="text-[11px] text-slate-200 line-clamp-1 mt-0.5">{currentTarget.app.tsukkomi}</p>
-              </div>
-            </div>
+          <div className="px-3 py-1.5 bg-slate-950/50 border-b border-white/10 flex items-center gap-2.5 relative shrink-0">
+            <AppIconGraphic app={currentTarget.app} size="sm" />
+            <span className="text-sm font-extrabold text-white truncate flex-1">
+              {currentTarget.app.fullName}
+            </span>
+            <span className="text-[11px] font-semibold text-slate-400 shrink-0 tabular-nums">
+              P.{currentPage + 1}/{pagesCount}
+            </span>
 
             {feedback && (
-              <div
-                className={`absolute inset-x-3 bottom-2 py-1.5 px-3 rounded-xl text-center text-xs font-extrabold shadow-lg ${
-                  feedback.type === "hit"
-                    ? "bg-emerald-500 text-slate-950"
-                    : "bg-rose-500 text-white"
-                }`}
-              >
+              <div className="absolute inset-x-3 inset-y-1 rounded-lg bg-rose-500 text-white flex items-center justify-center text-xs font-extrabold shadow-lg">
                 {feedback.text}
               </div>
             )}
           </div>
         )}
 
-        {/* ホーム画面エリア案内 */}
-        <div className="px-3 py-1 bg-slate-950/50 border-b border-white/5 flex items-center justify-between text-[10px] text-slate-400 font-medium">
-          <span>👇 同じアイコンをタップ（左右スワイプでページ移動）</span>
-          <span>{currentPage + 1} / {pagesCount}P</span>
-        </div>
-
-        {/* 5ページ横スワイプ ホーム画面 */}
+        {/* 横スワイプ ホーム画面（縦スクロールなし） */}
         <div
           ref={scrollerRef}
           onScroll={handleScroll}
-          className="flex-1 flex overflow-x-auto snap-x snap-mandatory no-scrollbar scroll-smooth"
+          className="flex-1 min-h-0 flex overflow-x-auto snap-x snap-mandatory no-scrollbar scroll-smooth"
         >
           {pages.map((pageApps, pIdx) => (
             <div
               key={`page-${pIdx}`}
-              className="w-full shrink-0 snap-center px-3 py-3 grid grid-cols-4 grid-rows-5 gap-x-2 gap-y-2.5 content-start"
+              className="w-full h-full shrink-0 snap-center px-2.5 py-2 grid grid-cols-4 grid-rows-5 gap-x-1.5 gap-y-1 items-center"
             >
               {pageApps.map((app) => (
                 <button
                   key={app.id}
                   type="button"
                   onClick={() => handleIconTap(app)}
-                  className="flex flex-col items-center gap-1 group active:scale-90 transition-transform cursor-pointer focus:outline-none"
+                  className="h-full flex flex-col items-center justify-center gap-0.5 active:scale-90 transition-transform cursor-pointer focus:outline-none"
                 >
                   <AppIconGraphic app={app} size="md" />
-                  <span className="text-[10px] sm:text-[11px] leading-tight text-slate-100 font-medium truncate w-full text-center drop-shadow">
+                  <span className="text-[10px] leading-tight text-slate-100 font-medium truncate w-full text-center drop-shadow">
                     {app.name}
                   </span>
                 </button>
@@ -800,13 +776,13 @@ export default function App() {
         </div>
 
         {/* ページインジケーター＆左右ナビゲーション */}
-        <div className="px-4 py-2.5 bg-slate-950/75 border-t border-white/10 flex items-center justify-between">
+        <div className="px-4 py-2 bg-slate-950/80 border-t border-white/10 flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={() => scrollToPage(currentPage - 1)}
             disabled={currentPage === 0}
             aria-label="前のページ"
-            className="p-2 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 disabled:cursor-not-allowed text-white transition cursor-pointer"
+            className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 disabled:cursor-not-allowed text-white transition cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -818,8 +794,8 @@ export default function App() {
                 type="button"
                 onClick={() => scrollToPage(idx)}
                 aria-label={`${idx + 1}ページ目へ`}
-                className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                  idx === currentPage ? "w-6 bg-sky-400" : "w-2.5 bg-white/30 hover:bg-white/50"
+                className={`h-2 rounded-full transition-all cursor-pointer ${
+                  idx === currentPage ? "w-5 bg-sky-400" : "w-2 bg-white/30 hover:bg-white/50"
                 }`}
               />
             ))}
@@ -830,11 +806,26 @@ export default function App() {
             onClick={() => scrollToPage(currentPage + 1)}
             disabled={currentPage === pagesCount - 1}
             aria-label="次のページ"
-            className="p-2 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 disabled:cursor-not-allowed text-white transition cursor-pointer"
+            className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 disabled:cursor-not-allowed text-white transition cursor-pointer"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
         </div>
+
+        {/* 2秒お題モーダル（表示中は時計停止） */}
+        {isPromptModalOpen && currentTarget && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center p-6 bg-slate-950/85 backdrop-blur-sm">
+            <div className="w-full max-w-[280px] rounded-3xl bg-slate-900 border-2 border-amber-400/80 shadow-2xl p-6 flex flex-col items-center text-center space-y-3">
+              <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-400/20 text-amber-300 border border-amber-400/40">
+                Stage {questionIndex + 1} / {targets.length} お題
+              </span>
+              <AppIconGraphic app={currentTarget.app} size="lg" />
+              <div className="text-lg font-extrabold text-white leading-snug">
+                {currentTarget.app.fullName}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
