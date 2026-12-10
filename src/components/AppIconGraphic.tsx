@@ -455,6 +455,16 @@ function renderAccent(accent: IconAccent) {
   }
 }
 
+export function AppIconSvg({ app }: { app: AppItem }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+      {renderMotif(app.motif)}
+      {renderMood(app.mood, app.motif)}
+      {renderAccent(app.accent)}
+    </svg>
+  );
+}
+
 export function AppIconGraphic({ app, size = "md", showBadge = true }: Props) {
   const sizeClasses =
     size === "sm"
