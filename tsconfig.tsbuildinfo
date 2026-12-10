@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/AppIconGraphic.tsx","./src/data/apps.ts"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/AppIconGraphic.tsx","./src/components/CollectionView.tsx","./src/data/apps.ts"],"version":"5.9.3"}

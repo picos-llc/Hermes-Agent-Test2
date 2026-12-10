@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -14,12 +15,23 @@ import {
   Zap,
 } from "lucide-react";
 import { AppIconGraphic } from "./components/AppIconGraphic";
+import { CollectionView } from "./components/CollectionView";
 import { APPS_CATALOG } from "./data/apps";
 import type { AppItem, GamePhase, QuestionResult } from "./types";
 
 const PAGES_COUNT = 5;
 const APPS_PER_PAGE = 20;
 const PENALTY_MS = 1500;
+const COLLECTION_STORAGE_KEY = "app-icon-speed-tap-collection";
+
+function loadCollection(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(COLLECTION_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
 
 type StageCount = 3 | 5 | 10;
 
@@ -117,6 +129,8 @@ export default function App() {
     10: loadBestTime(10),
   }));
   const [isNewBest, setIsNewBest] = useState(false);
+  const [collection, setCollection] = useState<Record<string, number>>(() => loadCollection());
+  const [collectionReturnPhase, setCollectionReturnPhase] = useState<"title" | "result">("title");
 
   const setStartAtRef = useRef<number>(0);
   const questionStartAtRef = useRef<number>(0);
@@ -218,6 +232,17 @@ export default function App() {
     if (tapped.id === currentTarget.app.id) {
       const now = performance.now();
       const qTime = now - questionStartAtRef.current;
+
+      setCollection((prev) => {
+        const next = { ...prev, [tapped.id]: (prev[tapped.id] ?? 0) + 1 };
+        try {
+          localStorage.setItem(COLLECTION_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore storage errors
+        }
+        return next;
+      });
+
       const nextResults: QuestionResult[] = [
         ...results,
         {
@@ -281,6 +306,23 @@ export default function App() {
       // ignore clipboard errors
     }
   };
+
+  const unlockedCount = useMemo(
+    () => APPS_CATALOG.filter((app) => (collection[app.id] ?? 0) > 0).length,
+    [collection],
+  );
+
+  // ==========================================
+  // コレクション（アプリ図鑑）画面
+  // ==========================================
+  if (phase === "collection") {
+    return (
+      <CollectionView
+        collection={collection}
+        onBack={() => setPhase(collectionReturnPhase)}
+      />
+    );
+  }
 
   // ==========================================
   // タイトル画面
@@ -377,6 +419,21 @@ export default function App() {
           >
             {stageCount}ステージでスタート！
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setCollectionReturnPhase("title");
+              setPhase("collection");
+            }}
+            className="w-full py-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-sm font-bold text-slate-200 flex items-center justify-center gap-2 transition cursor-pointer"
+          >
+            <BookOpen className="w-4 h-4 text-sky-400" />
+            アプリ図鑑を見る
+            <span className="px-2 py-0.5 rounded-full text-xs bg-sky-500/20 text-sky-300 tabular-nums">
+              {unlockedCount} / {APPS_CATALOG.length}
+            </span>
+          </button>
         </div>
       </div>
     );
@@ -465,13 +522,26 @@ export default function App() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setPhase("title")}
-              className="w-full py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer"
-            >
-              タイトルへ戻る（ステージ数変更）
-            </button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCollectionReturnPhase("result");
+                  setPhase("collection");
+                }}
+                className="py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-sky-300 flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                図鑑 ({unlockedCount}/{APPS_CATALOG.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPhase("title")}
+                className="py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer"
+              >
+                タイトルへ戻る
+              </button>
+            </div>
           </div>
         </div>
       </div>
