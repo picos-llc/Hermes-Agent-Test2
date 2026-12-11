@@ -3,6 +3,7 @@ import { APPS_CATALOG } from "../data/apps";
 import type { PersonaType, QuestionResult } from "../types";
 import { formatSec, getPersonaBadge, getRank, type StageCount } from "../utils/gameLogic";
 import { AppIconGraphic } from "./AppIconGraphic";
+import { PhoneFrame } from "./PhoneFrame";
 
 interface Props {
   activePersona: PersonaType;
@@ -42,8 +43,8 @@ export function ResultView({
   const rankInfo = getRank(totalTimeMs, stageCount);
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950">
-      <div className="w-full max-w-md rounded-3xl bg-slate-900/95 border border-white/10 shadow-2xl p-6 space-y-5">
+    <PhoneFrame>
+      <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5">
         <header className="text-center space-y-1">
           {isNewBest && (
             <span className="inline-block px-3 py-0.5 rounded-full text-xs font-bold bg-amber-400/20 text-amber-300 border border-amber-400/40 mb-1">
@@ -145,6 +146,6 @@ export function ResultView({
           </div>
         </div>
       </div>
-    </main>
+    </PhoneFrame>
   );
 }

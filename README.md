@@ -40,6 +40,7 @@
 │   ├── components/
 │   │   ├── AppIconGraphic.tsx    # 180種アプリアイコンSVGレンダラー
 │   │   ├── CollectionView.tsx    # 発見済みアプリ図鑑（ネイティブ<dialog>モーダル）
+│   │   ├── PhoneFrame.tsx        # 全画面共通スマホフレーム（430px × 820px）
 │   │   ├── PlayView.tsx          # プレイ画面（100dvh収容・2秒お題モーダル）
 │   │   ├── ResultView.tsx        # リザルト画面（画像シェア・ステージ別詳細）
 │   │   └── TitleView.tsx         # 2段階タイトル画面（難易度・持ち主選択）
