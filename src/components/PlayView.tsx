@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Timer } from "lucide-react";
 import type { AppItem, PersonaType } from "../types";
 import { getPersonaBadge } from "../utils/gameLogic";
 import { AppIconGraphic } from "./AppIconGraphic";
+import { PhoneFrame } from "./PhoneFrame";
 
 interface Props {
   pages: AppItem[][];
@@ -42,13 +43,8 @@ export function PlayView({
   onIconTap,
 }: Props) {
   return (
-    <main className="h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-center sm:py-3 sm:px-3 bg-gradient-to-b from-slate-950 via-indigo-950/80 to-slate-950 select-none">
-      <div
-        className={`relative w-full max-w-[430px] h-full sm:max-h-[820px] flex flex-col sm:rounded-[28px] bg-slate-900/80 sm:border border-white/15 shadow-2xl overflow-hidden backdrop-blur-md ${
-          shakeTrigger ? "animate-shake" : ""
-        }`}
-      >
-        {/* ステータスバー & タイマー */}
+    <PhoneFrame className={`select-none ${shakeTrigger ? "animate-shake" : ""}`}>
+      {/* ステータスバー & タイマー */}
         <header className="px-3.5 py-2 flex items-center justify-between border-b border-white/10 bg-slate-950/70 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-sky-500 text-slate-950 shrink-0 tabular-nums">
@@ -178,7 +174,6 @@ export function PlayView({
             </div>
           </div>
         )}
-      </div>
-    </main>
+    </PhoneFrame>
   );
 }

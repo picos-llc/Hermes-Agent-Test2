@@ -3,6 +3,7 @@ import { ArrowLeft, BookOpen, Lock, Sparkles, X } from "lucide-react";
 import { APPS_CATALOG } from "../data/apps";
 import type { AppCategory, AppItem, PersonaType } from "../types";
 import { AppIconGraphic } from "./AppIconGraphic";
+import { PhoneFrame } from "./PhoneFrame";
 
 interface Props {
   collection: Record<string, number>;
@@ -108,10 +109,9 @@ export function CollectionView({ collection, onBack }: Props) {
   );
 
   return (
-    <div className="min-h-screen flex flex-col items-center p-3 sm:p-4 bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950">
-      <div className="w-full max-w-md flex-1 flex flex-col rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl overflow-hidden">
-        {/* ヘッダー */}
-        <div className="px-4 py-3.5 border-b border-white/10 bg-slate-950/70 flex items-center justify-between gap-2">
+    <PhoneFrame>
+      {/* ヘッダー */}
+      <div className="px-4 py-3.5 border-b border-white/10 bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={onBack}
@@ -203,7 +203,7 @@ export function CollectionView({ collection, onBack }: Props) {
         </div>
 
         {/* アイコングリッド */}
-        <div className="flex-1 overflow-y-auto p-3.5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3.5">
           {filteredApps.length === 0 ? (
             <div className="h-48 flex flex-col items-center justify-center text-center text-slate-400 text-xs space-y-2">
               <Sparkles className="w-6 h-6 text-slate-500" />
@@ -252,7 +252,6 @@ export function CollectionView({ collection, onBack }: Props) {
             </div>
           )}
         </div>
-      </div>
 
       {/* アプリ詳細ネイティブモーダル (<dialog>) */}
       <dialog
@@ -309,6 +308,6 @@ export function CollectionView({ collection, onBack }: Props) {
           </div>
         )}
       </dialog>
-    </div>
+    </PhoneFrame>
   );
 }

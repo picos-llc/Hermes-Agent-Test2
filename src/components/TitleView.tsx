@@ -9,6 +9,7 @@ import {
   type StageCount,
 } from "../utils/gameLogic";
 import { AppIconGraphic } from "./AppIconGraphic";
+import { PhoneFrame } from "./PhoneFrame";
 
 interface Props {
   titleStep: 1 | 2;
@@ -48,8 +49,8 @@ export function TitleView({
       : APPS_CATALOG.filter((a) => (a.persona ?? "general") === selectedPersona).slice(0, 4);
 
   return (
-    <main className="h-[100dvh] overflow-hidden flex items-center justify-center p-3 sm:p-4 bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950">
-      <div className="w-full max-w-md rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl p-5 sm:p-6 space-y-4">
+    <PhoneFrame>
+      <div className="flex-1 min-h-0 flex flex-col justify-center p-5 sm:p-6 space-y-5">
         <header className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30">
             <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
@@ -181,6 +182,6 @@ export function TitleView({
           </>
         )}
       </div>
-    </main>
+    </PhoneFrame>
   );
 }
