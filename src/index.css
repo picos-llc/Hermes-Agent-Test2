@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: dark;
+}
+
+button {
+  touch-action: manipulation;
+}
+
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
   20% { transform: translateX(-8px); }
@@ -12,11 +20,31 @@
   animation: shake 0.32s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
-/* スクロールバー非表示（ホーム画面スワイプ用） */
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake {
+    animation: none;
+  }
 }
+
+/* スクロールバー非表示（ホーム画面スワイプ用） */
 .no-scrollbar {
-  -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@supports not (scrollbar-width: none) {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ネイティブモーダル <dialog> の背面スクロール防止・バックドロップ装飾 */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(2, 6, 23, 0.8);
+  backdrop-filter: blur(4px);
 }
