@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/AppIconGraphic.tsx","./src/components/CollectionView.tsx","./src/data/apps.ts","./src/utils/resultImage.ts"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/AppIconGraphic.tsx","./src/components/CollectionView.tsx","./src/components/PlayView.tsx","./src/components/ResultView.tsx","./src/components/TitleView.tsx","./src/data/apps.ts","./src/utils/gameLogic.ts","./src/utils/resultImage.ts"],"version":"5.9.3"}

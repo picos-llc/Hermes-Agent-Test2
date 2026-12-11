@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, Lock, Sparkles, X } from "lucide-react";
 import { APPS_CATALOG } from "../data/apps";
 import type { AppCategory, AppItem, PersonaType } from "../types";
@@ -37,6 +37,50 @@ export function CollectionView({ collection, onBack }: Props) {
   const [selectedCategory, setSelectedCategory] = useState<"all" | AppCategory>("all");
   const [onlyUnlocked, setOnlyUnlocked] = useState(false);
   const [detailApp, setDetailApp] = useState<AppItem | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const dialogTitleId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (detailApp) {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [detailApp]);
+
+  // Safari 等 `closedby` 非対応ブラウザ向けのライトディスミス・フォールバック
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
+
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      pressedOutside = isOutside(e);
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (pressedOutside && isOutside(e)) {
+        dialog.close();
+      }
+      pressedOutside = false;
+    };
+
+    dialog.addEventListener("pointerdown", onPointerDown);
+    dialog.addEventListener("pointerup", onPointerUp);
+    return () => {
+      dialog.removeEventListener("pointerdown", onPointerDown);
+      dialog.removeEventListener("pointerup", onPointerUp);
+    };
+  }, []);
 
   const unlockedCount = useMemo(
     () => APPS_CATALOG.filter((app) => (collection[app.id] ?? 0) > 0).length,
@@ -210,16 +254,21 @@ export function CollectionView({ collection, onBack }: Props) {
         </div>
       </div>
 
-      {/* アプリ詳細モーダル */}
-      {detailApp && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
-          onClick={() => setDetailApp(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-3xl bg-slate-900 border border-white/15 shadow-2xl p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* アプリ詳細ネイティブモーダル (<dialog>) */}
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={dialogTitleId}
+        {...({ closedby: "any" } as Record<string, string>)}
+        onClose={() => {
+          if (dialogRef.current) {
+            dialogRef.current.returnValue = "";
+          }
+          setDetailApp(null);
+        }}
+        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl bg-slate-900 border border-white/15 shadow-2xl p-6 text-slate-50"
+      >
+        {detailApp && (
+          <div className="space-y-4">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-1.5">
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
@@ -229,20 +278,23 @@ export function CollectionView({ collection, onBack }: Props) {
                   {categoryLabelMap[detailApp.category] ?? detailApp.category}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setDetailApp(null)}
-                aria-label="閉じる"
-                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <form method="dialog">
+                <button
+                  type="submit"
+                  aria-label="閉じる"
+                  className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </form>
             </div>
 
             <div className="flex flex-col items-center text-center space-y-3">
               <AppIconGraphic app={detailApp} size="lg" />
               <div>
-                <h3 className="text-lg font-extrabold text-white">{detailApp.name}</h3>
+                <h1 id={dialogTitleId} className="text-lg font-extrabold text-white">
+                  {detailApp.name}
+                </h1>
                 {detailApp.fullName !== detailApp.name && (
                   <p className="text-xs font-medium text-sky-300 mt-0.5">{detailApp.fullName}</p>
                 )}
@@ -255,8 +307,8 @@ export function CollectionView({ collection, onBack }: Props) {
               </p>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </dialog>
     </div>
   );
 }

@@ -38,15 +38,19 @@
 ├── docs/                         # Vite 本番ビルド出力（GitHub Pages 配信元）
 ├── src/
 │   ├── components/
-│   │   ├── AppIconGraphic.tsx    # 100種アプリアイコンSVGレンダラー
-│   │   └── CollectionView.tsx    # 発見済みアプリ図鑑（コレクション）画面
+│   │   ├── AppIconGraphic.tsx    # 180種アプリアイコンSVGレンダラー
+│   │   ├── CollectionView.tsx    # 発見済みアプリ図鑑（ネイティブ<dialog>モーダル）
+│   │   ├── PlayView.tsx          # プレイ画面（100dvh収容・2秒お題モーダル）
+│   │   ├── ResultView.tsx        # リザルト画面（画像シェア・ステージ別詳細）
+│   │   └── TitleView.tsx         # 2段階タイトル画面（難易度・持ち主選択）
 │   ├── data/
-│   │   └── apps.ts               # 架空アプリ100個のデータ＆ツッコミ集
-│   ├── App.tsx                   # タイトル・5ページホーム画面・リザルトUI
-│   ├── index.css                 # Tailwind CSS エントリ・シェイクアニメーション
+│   │   └── apps.ts               # 架空アプリ180個のデータ＆ツッコミ集
+│   ├── App.tsx                   # 状態管理・画面オーケストレーション
+│   ├── index.css                 # Tailwind CSS・color-scheme・dialog/scrollbar設定
 │   ├── main.tsx
 │   ├── types.ts
 │   ├── utils/
+│   │   ├── gameLogic.ts          # 偏り配置・未発見優先出題・ストレージ・ランク計算
 │   │   └── resultImage.ts        # リザルト＋お題カードPNG画像生成
 │   └── vite-env.d.ts
 ├── .gitignore
